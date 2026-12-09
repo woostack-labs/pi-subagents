@@ -11,15 +11,15 @@
     "subagent",
     "subagents"
   ],
-  "homepage": "https://github.com/howarewoo/pi-subagents#readme",
+  "homepage": "https://github.com/woostack-labs/pi-subagents#readme",
   "bugs": {
-    "url": "https://github.com/howarewoo/pi-subagents/issues"
+    "url": "https://github.com/woostack-labs/pi-subagents/issues"
   },
   "license": "MIT",
   "author": "Adam Woo",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/howarewoo/pi-subagents.git"
+    "url": "git+https://github.com/woostack-labs/pi-subagents.git"
   },
   "files": [
     "index.ts",
