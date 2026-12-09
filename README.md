@@ -32,7 +32,7 @@ Actively maintained, with releases below 1.0 (the npm badge shows the current ve
 pi install npm:@howarewoo/pi-subagents
 ```
 
-To install from Git instead, run `pi install git:github.com/howarewoo/pi-subagents`. Register only one source, or Pi loads the extension twice.
+To install from Git instead, run `pi install git:github.com/woostack-labs/pi-subagents`. Register only one source, or Pi loads the extension twice.
 
 Restart Pi, then run `/subagent-profiles`. If it lists the `general`, `scout`, `review` and `implementation` profiles, the extension is loaded. See [installation and updates](docs/installation.md) for host version rules, pinned versions and rollback.
 

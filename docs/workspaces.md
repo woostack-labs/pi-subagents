@@ -28,7 +28,7 @@ and be swapped for another. This extension registers no scheduling tool, timer o
 state. A scheduler therefore cannot collide with its tool names or duplicate its timers,
 and you are not locked in to one scheduler.
 
-[`@howarewoo/pi-schedule`](https://github.com/howarewoo/pi-schedule) is one standalone
+[`@howarewoo/pi-schedule`](https://github.com/woostack-labs/pi-schedule) is one standalone
 companion. It shares no code, imports, configuration or state with this extension, and
 each works without the other:
 

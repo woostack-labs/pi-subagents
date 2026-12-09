@@ -22,7 +22,7 @@ Install from npm:
 pi install npm:@howarewoo/pi-subagents
 ```
 
-Alternatively, install from Git with `pi install git:github.com/howarewoo/pi-subagents`.
+Alternatively, install from Git with `pi install git:github.com/woostack-labs/pi-subagents`.
 Use only one source: when switching between npm, Git or a local checkout, remove the
 previously registered source first so Pi does not load the extension twice.
 
@@ -48,7 +48,7 @@ pi update --extensions
 ```
 
 Plain `pi update` updates Pi itself, not installed extension packages. For a Git installation,
-use `pi update git:github.com/howarewoo/pi-subagents`, matching the source you registered.
+use `pi update git:github.com/woostack-labs/pi-subagents`, matching the source you registered.
 An unpinned Git source tracks the repository's default branch, including unreleased commits.
 
 For a reproducible npm installation or rollback, select an exact published version:
@@ -58,7 +58,7 @@ pi install npm:@howarewoo/pi-subagents@0.5.0
 ```
 
 For Git, select a published tag, for example
-`pi install git:github.com/howarewoo/pi-subagents@v0.5.0`.
+`pi install git:github.com/woostack-labs/pi-subagents@v0.5.0`.
 Exact npm versions and Git tags stay pinned; updating does not advance them to the next release.
 Install a different version explicitly to change the pin.
 
