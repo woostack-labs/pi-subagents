@@ -2,6 +2,59 @@
 
 ## [Unreleased]
 
+## [0.5.1]
+
+Requires Node 22.19+ and stable Pi 1.5.2 or newer; the minimum is unchanged from 0.5.0.
+The tested host moves from Pi 1.5.2 to Pi 1.8.0: CI and the package smoke test load the
+extension with pinned Pi 1.8.0 development packages. Other stable hosts at or above the
+minimum are allowed, not guaranteed compatible. Host peer dependencies remain wildcards by
+Pi's package format. The runtime `@earendil-works/pi-schema` dependency moves from 1.5.2 to
+1.8.0 with the same Node engine. This release contains one compatible fix and no breaking
+changes, so it is a 0.x patch.
+
+The GitHub repository moved to `woostack-labs/pi-subagents`. The npm package is still
+`@howarewoo/pi-subagents`, so npm installations need no migration. Git installations use
+`git:github.com/woostack-labs/pi-subagents`; to switch an existing Git registration, let
+tasks drain, remove the old source, install the new one and restart Pi. Never register both
+sources. See the [installation guide](docs/installation.md).
+
+### Fixes and performance
+
+- fix: children follow the operator's compaction settings (#120) (6079ca8fccfb)
+
+  Subagents now use your Pi compaction settings instead of fixed Pi defaults:
+  `compaction.enabled`, `reserveTokens`, `keepRecentTokens` and `modelOverrides` from
+  `~/.pi/agent/settings.json`, merged with the parent workspace's `.pi/settings.json` when
+  that project is trusted. A child that switches model on fallback or prewalk uses that
+  model's override. Settings are read when a child session is created or restored, not
+  reloaded live. **Who is affected:** operators with compaction settings. Children now
+  compact at your thresholds, and `"compaction": {"enabled": false}` now also turns off
+  automatic compaction in subagents. With no compaction settings, children keep compacting
+  at Pi's default thresholds. Retry behavior and the final-report reserve are unchanged. See
+  [configuration](docs/configuration.md).
+
+### Other changes
+
+- chore(deps): pin Pi SDK packages to 1.6.0 and align reference template (#97) (13d81511b04e)
+- docs: explain pairing with pi-schedule for orchestrator check-ins (#99) (d30434c42343)
+- ci: remove Pullfrog (#101) (5b5181ab4fc8)
+- build(deps-dev): bump oxfmt from 0.78.0 to 0.79.0 (#102) (81b06b0ccd72)
+- chore(deps-dev): bump oxlint from 1.93.0 to 1.94.0 (#103) (c851a09eefe0)
+- test: make Hub elapsed-time frame assertions deterministic (#104) (2409fe67eb0d)
+- docs: turn README into a short landing page (#106) (24b6ff22b4c5)
+
+  Detailed guides moved from the README into `docs/` (installation, usage, configuration,
+  profiles, workspaces, Hub, comparison and design decisions); they ship in the npm package.
+
+- chore(deps-dev): bump @types/node from 26.6.6 to 26.6.11 (#107) (005f3c8a9f5e)
+- chore(deps-dev): bump oxlint from 1.94.0 to 1.95.0 (#108) (5b6e2eccbcb9)
+- build(deps-dev): bump @earendil-works pi packages to 1.7 (#112) (be18087e4b91)
+- chore(deps-dev): bump oxfmt from 0.79.0 to 0.81.0 (#110) (763f3c57bc8e)
+- build(deps-dev): bump @earendil-works pi packages to 1.8 (#115) (d6ee90bced8a)
+- chore: move repo links to woostack-labs (#118) (9beee43def2d)
+- chore(deps): bump actions/setup-node from 7.1.0 to 7.2.0 (#116) (ae438211d99c)
+- chore(deps-dev): bump oxlint from 1.95.0 to 1.96.0 (#117) (a6098a5d4668)
+
 ## [0.5.0]
 
 Requires Node 22.19+ and stable Pi 1.5.2 or newer, unchanged from 0.4.0. Tested host
