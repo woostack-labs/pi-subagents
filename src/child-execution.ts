@@ -13,6 +13,7 @@ import {
   createCodemodeExtension,
   createExtensionRuntime,
   DefaultResourceLoader,
+  getAgentDir,
   SessionManager,
   SettingsManager,
   type AgentSession,
@@ -135,10 +136,16 @@ export async function createChildExecution(
     let recoveryPrepared = false;
     entry.recoveryAbort = new AbortController();
     let compacting = false;
-    // Pi default compaction thresholds; summaries use the same counted parent runtime.
-    // Same-model native retry applies to every child; provider-level retry stays off.
+    // Operator compaction settings (global plus trusted project, resolved in the parent
+    // context like other policy); Pi resolves modelOverrides for the current model, so a
+    // fallback or prewalk switch picks up the new model's thresholds. Summaries use the same
+    // counted parent runtime. Same-model native retry applies to every child; provider-level
+    // retry stays off.
+    const { compaction } = SettingsManager.create(input.context.cwd, getAgentDir(), {
+      projectTrusted: input.context.isProjectTrusted(),
+    }).getSettings();
     const settings = SettingsManager.inMemory({
-      compaction: { enabled: true },
+      compaction: { enabled: true, ...compaction },
       retry: { enabled: true, maxRetries: FALLBACK_RETRIES, provider: { maxRetries: 0 } },
     });
     const waitForRetry = async (failures: number) => {

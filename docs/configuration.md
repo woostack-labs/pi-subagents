@@ -26,6 +26,26 @@ Every child, with or without a chain, retries a transient provider error twice o
 model and automatically compacts its own context when it fills; each retry and summary
 request consumes the request budget.
 
+Children follow your Pi compaction settings, not fixed Pi defaults. `compaction.enabled`,
+`reserveTokens`, `keepRecentTokens` and `modelOverrides` come from `~/.pi/agent/settings.json`,
+merged with the parent workspace's `.pi/settings.json` when that project is trusted, the same
+way they apply to the parent session. A child that switches model on fallback or prewalk uses
+that model's override. With no compaction settings, children compact at Pi's default
+thresholds. For example, this caps children on one model at roughly 300k of a 1M window:
+
+```json
+{
+  "compaction": {
+    "modelOverrides": {
+      "<provider>/<model-id>": { "reserveTokens": 700000, "keepRecentTokens": 40000 }
+    }
+  }
+}
+```
+
+A summary request that would spend a child's report reserve is still refused, leaving the
+context uncompacted.
+
 Each failed eligible request gets two same-model retries before advancing. Transient outages
 and exhausted quota/credits are eligible; authentication, permission, invalid requests,
 refusals, tool failures and cancellation are not. Backups remain selected across explicit
