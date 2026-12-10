@@ -54,11 +54,11 @@ An unpinned Git source tracks the repository's default branch, including unrelea
 For a reproducible npm installation or rollback, select an exact published version:
 
 ```sh
-pi install npm:@howarewoo/pi-subagents@0.5.0
+pi install npm:@howarewoo/pi-subagents@0.5.1
 ```
 
 For Git, select a published tag, for example
-`pi install git:github.com/woostack-labs/pi-subagents@v0.5.0`.
+`pi install git:github.com/woostack-labs/pi-subagents@v0.5.1`.
 Exact npm versions and Git tags stay pinned; updating does not advance them to the next release.
 Install a different version explicitly to change the pin.
 
