@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+## [0.5.2]
+
+Requires Node 22.19+ and stable Pi 1.5.2 or newer; the minimum is unchanged from 0.5.1.
+Tested host remains Pi 1.8.0: CI and the package smoke test load the extension with pinned
+Pi 1.8.0 development packages. Other stable hosts at or above the minimum are allowed, not
+guaranteed compatible. Host peer dependencies remain wildcards by Pi's package format.
+This release contains one compatible fix and no breaking changes, so it is a 0.x patch.
+
+### Fixes and performance
+
+- fix: flatten tool schemas so Ember parents can launch children (#123) (6fd09790abe9)
+
+  The three subagent tool schemas are now single flat objects with no root `anyOf`/`oneOf`,
+  so the Anthropic tool conversion keeps every property instead of leaving some models an
+  empty schema. Ember parents can now launch children through `delegate_task` and
+  `subagent`. The strict per-variant checks still run in every execute path, so accepted
+  and rejected payloads are unchanged, and rejections now name the missing fields. Parents
+  that already worked, including Opus parents, are unchanged. No settings change or
+  migration is needed.
+
 ## [0.5.1]
 
 Requires Node 22.19+ and stable Pi 1.5.2 or newer; the minimum is unchanged from 0.5.0.
