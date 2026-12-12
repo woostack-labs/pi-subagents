@@ -56,6 +56,22 @@ test("exported tool schemas have no root combinator and survive convertTools str
       `${name} must not present empty properties after stripping`,
     );
   }
+  // Form guides must survive stripping too: they live on properties, since
+  // convertTools drops root descriptions along with root combinators.
+  const guide = (schema: Schema, property: string) =>
+    (legacyInputSchema(schema).properties[property] as { description?: string }).description ?? "";
+  const coordinationGuide = guide(coordinationParameters as unknown as Schema, "action");
+  assert.match(coordinationGuide, /message needs text/);
+  assert.match(coordinationGuide, /wait needs timeoutMs/);
+  assert.match(coordinationGuide, /followup and revive need target \+ assignment/);
+  assert.match(coordinationGuide, /resume needs target \+ assignment/);
+  assert.match(guide(parameters as unknown as Schema, "profile"), /Single form: required/);
+  assert.match(guide(parameters as unknown as Schema, "tasks"), /Batch form/);
+  assert.match(guide(compatibleParameters as unknown as Schema, "action"), /status\/stop need id/);
+  assert.match(
+    guide(compatibleParameters as unknown as Schema, "action"),
+    /steer\/resume need id \+ message/,
+  );
 });
 
 const target = { id: "123e4567-e89b-d12f-a456-426614174000", generation: 1 };
@@ -103,6 +119,16 @@ test("delegate_task variants validate good payloads and reject bad ones", () => 
       /Invalid delegate_task arguments/,
       JSON.stringify(payload),
     );
+  // Nested diagnostics carry the TypeBox instancePath, not just (root).
+  assert.throws(
+    () =>
+      validateDelegateParameters({
+        profile: "scout",
+        assignment: "x",
+        model: { provider: "p", id: "m" },
+      }),
+    /\/model: must have required properties effort/,
+  );
 });
 
 test("delegate_coordinate variants validate good payloads and reject bad ones", () => {
@@ -205,7 +231,7 @@ test("tool execute paths reject invalid combinations the flat schema admits", as
 
   await assert.rejects(
     delegate.execute("bad-empty", {}, undefined, undefined, f.context),
-    /Invalid delegate_task arguments/,
+    /Invalid delegate_task arguments: \(root\): must have required properties profile/,
   );
   await assert.rejects(
     delegate.execute(
@@ -219,10 +245,20 @@ test("tool execute paths reject invalid combinations the flat schema admits", as
   );
   await assert.rejects(
     coordinate.execute("bad-wait", { action: "wait" } as never, undefined, undefined, f.context),
-    /Invalid delegate_coordinate arguments/,
+    /Invalid delegate_coordinate arguments: \(root\): must have required properties timeoutMs/,
+  );
+  await assert.rejects(
+    coordinate.execute(
+      "bad-revive",
+      { action: "revive", target: { id: "x", generation: 1 } } as never,
+      undefined,
+      undefined,
+      f.context,
+    ),
+    /required properties assignment/,
   );
   await assert.rejects(
     subagent.execute("bad-status", { action: "status" }, undefined, undefined, f.context),
-    /Invalid subagent arguments/,
+    /Invalid subagent arguments: \(root\): must have required properties id/,
   );
 });
