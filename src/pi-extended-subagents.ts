@@ -6,7 +6,14 @@ import { clippedText } from "./outcomes.ts";
 import { readTaskInput } from "./task-input.ts";
 import { resolveWorkspace } from "./workspace.ts";
 import { join } from "node:path";
-import { parameters, coordinationParameters, compatibleParameters } from "./tool-schemas.ts";
+import {
+  parameters,
+  coordinationParameters,
+  compatibleParameters,
+  validateDelegateParameters,
+  validateCoordinationParameters,
+  validateCompatibleParameters,
+} from "./tool-schemas.ts";
 import {
   truncateHead,
   type ExtensionToolContext,
@@ -246,6 +253,7 @@ export default function delegation(pi: ExtensionAPI) {
       };
     },
     async execute(callerId, args, signal, onUpdate, localContext) {
+      validateDelegateParameters(args);
       requireSupportedHost();
       const ctx = rootContext ?? localContext;
       const owner = coordinator;
@@ -253,7 +261,7 @@ export default function delegation(pi: ExtensionAPI) {
         throw new Error("Nested background delegation is unsupported; use foreground");
       const policy = await resolveScheduling(ctx.cwd, ctx.isProjectTrusted());
       owner.configure(policy);
-      const items = "tasks" in args ? args.tasks : [args];
+      const items = args.tasks !== undefined ? args.tasks : [args];
       const inputs: StartTask[] = [];
       for (const task of items) {
         if ((task.assignment === undefined) === (task.taskFile === undefined))
@@ -263,7 +271,7 @@ export default function delegation(pi: ExtensionAPI) {
           ctx.cwd,
         );
         let { profile, skills } = await resolveProfile(
-          task.profile,
+          task.profile!,
           ctx.cwd,
           ctx.isProjectTrusted(),
           undefined,
@@ -421,43 +429,44 @@ export default function delegation(pi: ExtensionAPI) {
     label: "Coordinate delegation",
     exposure: "model-only",
     description:
-      "Live-parent identity-pinned coordination. message targets a running family agent (omit target for root inbox, direct children only); inbox reads own bounded mailbox; wait targets an outcome or own inbox with required 1–60000ms timeout, retaining capacity. No transcript access. Child actions require explicit operator grants. Root additionally has status/stop/park, reset_fallback (idle/paused retained child with a profile fallback chain: revalidates grants, selects the first available target, sends no model request and renews no budgets or deadline; resume afterwards to continue an exhausted chain), paused/completed resume (assignment is the appended continuation), and idle followup/parked revive. Resume retains identity and full context, starts a fresh window (fresh request/tool budgets and deadline if configured; spawns and snapshot totals stay cumulative), and requires explicit child resumes after parent resume. Followup/revive create a fresh generation/session with current model/auth and narrowed current grants, no old tool replay or historical recovery. Successful root resume/followup/revive each send one outcome after actual drain and wake the parent (or queue a follow-up if busy), potentially adding model turns/costs. Rejections send none; no automatic resume or guaranteed task continuation. Message accepted/queued is NOT model acknowledgment; delivered means transcript/inbox visibility only. 4096-byte messages, 64 mailbox/waiters, 512 messages and 64 generations per live parent.",
+      "Live-parent identity-pinned coordination. Required fields by action: message needs text (optional target/mode; omit target for root inbox, direct children only); inbox needs no other fields and reads own bounded mailbox; wait needs timeoutMs (1–60000, optional target/messageId), targets an outcome or own inbox, retaining capacity; park/stop/status/reset_fallback need target; followup/revive/resume need target + assignment (revive requires both target and assignment, as does followup; resume takes no resultSchema). No transcript access. Child actions require explicit operator grants. Root additionally has status/stop/park, reset_fallback (idle/paused retained child with a profile fallback chain: revalidates grants, selects the first available target, sends no model request and renews no budgets or deadline; resume afterwards to continue an exhausted chain), paused/completed resume (assignment is the appended continuation), and idle followup/parked revive. Resume retains identity and full context, starts a fresh window (fresh request/tool budgets and deadline if configured; spawns and snapshot totals stay cumulative), and requires explicit child resumes after parent resume. Followup/revive create a fresh generation/session with current model/auth and narrowed current grants, no old tool replay or historical recovery. Successful root resume/followup/revive each send one outcome after actual drain and wake the parent (or queue a follow-up if busy), potentially adding model turns/costs. Rejections send none; no automatic resume or guaranteed task continuation. Message accepted/queued is NOT model acknowledgment; delivered means transcript/inbox visibility only. 4096-byte messages, 64 mailbox/waiters, 512 messages and 64 generations per live parent.",
     parameters: coordinationParameters,
     async execute(callerId, args, signal, _update, ctx) {
+      validateCoordinationParameters(args);
       if (["resume", "followup", "revive"].includes(args.action)) requireSupportedHost();
       const registry = owner ?? coordinator;
       signal?.throwIfAborted();
       let value: unknown;
       if (args.action === "message")
-        value = await registry.message(actor, args.target, args.text, args.mode, signal);
+        value = await registry.message(actor, args.target, args.text!, args.mode, signal);
       else if (args.action === "inbox") value = await registry.inbox(actor, signal);
       else if (args.action === "wait")
         value = await registry.coordinateWait(
           actor,
           args.target,
-          args.timeoutMs,
+          args.timeoutMs!,
           signal,
           args.messageId,
         );
       else {
         if (actor) throw new Error("Root-only coordination action");
         if (args.action === "stop") {
-          await registry.stop(args.target);
-          value = registry.snapshot(args.target);
+          await registry.stop(args.target!);
+          value = registry.snapshot(args.target!);
         } else if (args.action === "reset_fallback") {
-          await registry.resetFallback(args.target);
-          value = registry.snapshot(args.target);
+          await registry.resetFallback(args.target!);
+          value = registry.snapshot(args.target!);
         } else if (args.action === "park") {
-          registry.park(args.target);
+          registry.park(args.target!);
           value = registry.agents();
         } else if (args.action === "status")
           value = {
-            snapshot: registry.snapshot(args.target),
-            generations: registry.generations(args.target.id),
+            snapshot: registry.snapshot(args.target!),
+            generations: registry.generations(args.target!.id),
             agents: registry.agents(),
           };
         else if (args.action === "resume") {
-          const next = await registry.resume(args.target, args.assignment);
+          const next = await registry.resume(args.target!, args.assignment!);
           value = registry.snapshot(next);
           // Each continuation owns exactly one notification for its new window.
           void registry.wait(next).then((state) => {
@@ -468,12 +477,13 @@ export default function delegation(pi: ExtensionAPI) {
           const presence = registry
             .agents()
             .find(
-              (state) => state.id === args.target.id && state.generation === args.target.generation,
+              (state) =>
+                state.id === args.target!.id && state.generation === args.target!.generation,
             )?.presence;
           if (presence !== (args.action === "revive" ? "parked" : "idle"))
             throw new Error("Followup requires idle; revive requires parked current identity");
-          const state = registry.snapshot(args.target)!;
-          const parent = registry.renewalParent(args.target);
+          const state = registry.snapshot(args.target!)!;
+          const parent = registry.renewalParent(args.target!);
           registry.configure(await resolveScheduling(ctx.cwd, ctx.isProjectTrusted()));
           let { profile, skills } = await resolveProfile(
             state.profile,
@@ -506,10 +516,10 @@ export default function delegation(pi: ExtensionAPI) {
           }
           signal?.throwIfAborted();
           const next = await registry.renew(
-            args.target,
+            args.target!,
             {
               cwd: state.cwd,
-              assignment: args.assignment,
+              assignment: args.assignment!,
               resultSchema: args.resultSchema,
               profile,
               skills,
@@ -553,11 +563,12 @@ export default function delegation(pi: ExtensionAPI) {
       "Native delegation for orchestration and coding task owners. Launch {agent,task,cwd?,model?,async?} or an ordered {tasks:[...],async?,cwd?} batch. worker maps explicitly to the implementation profile; configured custom roles are supported; unknown agent names reject. Model strings require exact provider/id[:effort] and operator grants. Actions: agents, list, status/stop with exact returned id, steer/resume with id and message. Resume requires a drained paused or completed session and restores its full conversation with the same identity/generation and session count; unavailable context and stopped/failed identities reject; a failed child with an exhausted profile fallback chain can resume after delegate_coordinate reset_fallback. Uses the same registry, parent permissions, limits and FIFO capacity as delegate_task. Writers and parent tools may run together; caller coordinates shared writes, with no isolation or collision prevention. Existing workspaces only: file paths and shell cwd are explicitly adapted through root builtin hooks. No automatic worktree creation/commits/apply/deletion, detached survival, script workflows or blanket competing API parity. Do not load another provider of the subagent tool alongside this extension.",
     parameters: compatibleParameters,
     async execute(callerId, args, signal, onUpdate, ctx) {
+      validateCompatibleParameters(args);
       if (!("action" in args) || args.action === "resume" || args.action === "steer")
         requireSupportedHost();
       const owner = coordinator;
       if (!("action" in args)) {
-        const items = "tasks" in args ? args.tasks : [args];
+        const items = args.tasks !== undefined ? args.tasks : [args];
         const tasks = items.map((task) => {
           let model = typeof task.model === "object" ? task.model : undefined;
           if (typeof task.model === "string") {
@@ -576,8 +587,8 @@ export default function delegation(pi: ExtensionAPI) {
             };
           }
           return {
-            assignment: task.task,
-            profile: task.agent === "worker" ? ("implementation" as const) : task.agent,
+            assignment: task.task!,
+            profile: task.agent === "worker" ? ("implementation" as const) : task.agent!,
             cwd: task.cwd ?? args.cwd,
             model,
             limits: task.limits,
@@ -615,7 +626,7 @@ export default function delegation(pi: ExtensionAPI) {
               }
             : owner.list().map(compatible),
         );
-      const match = /^([0-9a-f-]{36})@([1-9][0-9]*)$/.exec(args.id);
+      const match = /^([0-9a-f-]{36})@([1-9][0-9]*)$/.exec(args.id!);
       if (!match || !Number.isSafeInteger(Number(match[2])))
         throw new Error("Use the exact subagent id returned by launch: UUID@generation");
       const target = { id: match[1], generation: Number(match[2]) };
@@ -626,7 +637,7 @@ export default function delegation(pi: ExtensionAPI) {
         });
       signal?.throwIfAborted();
       if (args.action === "stop") await owner.stop(target);
-      else if (args.action === "steer") await owner.steer(target, args.message);
+      else if (args.action === "steer") await owner.steer(target, args.message!);
       else if ("message" in args) {
         const response = await coordinationTool(undefined, undefined, true).execute(
           callerId,
