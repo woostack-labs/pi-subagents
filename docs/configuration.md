@@ -48,7 +48,8 @@ context uncompacted.
 
 Each failed eligible request gets two same-model retries before advancing. Transient outages
 and exhausted quota/credits are eligible; authentication, permission, invalid requests,
-refusals, tool failures and cancellation are not. Backups remain selected across explicit
+refusals, tool failures and cancellation are not. Classification reads the status and error
+message, ignoring provider routing metadata such as a Gateway body's `credentialType`. Backups remain selected across explicit
 resume until a fallback reset. Every attempt consumes the current window's request budget;
 backoff consumes the current deadline window, if one is configured.
 
