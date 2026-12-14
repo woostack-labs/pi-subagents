@@ -355,6 +355,55 @@ test("request validation and authorization remain terminal despite retryable wor
   }
 });
 
+const gatewayRouting = (statusCode: number, error: string) =>
+  `{"routing":{"originalModelId":"meta/muse-ember-1.1","resolvedProvider":"meta","providerAttempts":[{"provider":"meta","credentialType":"system","success":false,"error":${JSON.stringify(error)},"startTime":1,"endTime":2,"statusCode":${statusCode}}],"totalProviderAttempts":1}}`;
+const gatewayError = (status: number, type: string, message: string) =>
+  `${status} {"error":{"message":${JSON.stringify(message)},"type":"${type}"},"providerMetadata":{"gateway":${gatewayRouting(status, message)}}}`;
+
+test("Gateway credentialType metadata does not make transient errors terminal", () => {
+  for (const error of [
+    gatewayError(
+      503,
+      "service_unavailable_error",
+      "Service temporarily unavailable. Please try again shortly.",
+    ),
+    gatewayError(504, "gateway_timeout_error", "Upstream request timed out"),
+    gatewayError(429, "rate_limit_error", "Rate limit exceeded. Please retry later."),
+    "504 Authentication service timeout",
+    // Truncated bodies still ignore the metadata that follows the leading message.
+    `503 {"error":{"message":"Service temporarily unavailable"},"providerMetadata":{"gateway":{"routing":{"providerAttempts":[{"credentialType":"system","statusCode":503`,
+  ]) {
+    assert.equal(terminalFallbackError(error), false, error);
+    assert.equal(
+      recoverableFallback(
+        fauxAssistantMessage("failed", { stopReason: "error", errorMessage: error }),
+      ),
+      true,
+      error,
+    );
+  }
+});
+
+test("Gateway authorization failures with the same metadata stay terminal", () => {
+  for (const error of [
+    gatewayError(401, "authentication_error", "Invalid authentication"),
+    gatewayError(403, "permission_error", "Forbidden"),
+    gatewayError(503, "service_unavailable_error", "Invalid API key provided"),
+    "429 unauthorized: rate limit",
+    "Authentication failed: invalid credentials",
+    "missing credentials",
+  ]) {
+    assert.equal(terminalFallbackError(error), true, error);
+    assert.equal(
+      recoverableFallback(
+        fauxAssistantMessage("failed", { stopReason: "error", errorMessage: error }),
+      ),
+      false,
+      error,
+    );
+  }
+});
+
 test("terminal authentication errors do not recover even when transient wording is present", async (t) => {
   const { root, runtime, direct, coordinator } = await fixture(t);
   const { primary, backup } = providers(runtime);

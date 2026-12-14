@@ -76,6 +76,10 @@ Quota backoff starts at 2 seconds and doubles, capped at 60 seconds. Provider re
 zero in the owned child settings, preventing retry multiplication. Success resets only
 the failure counter, not the selected backup. Authentication/permission failures, invalid
 requests, refusals, tool errors and cancellation do not trigger automatic recovery.
+Classification uses the leading status and the error's own message/type/code, not provider
+routing metadata: a 408/425/429/5xx or timeout whose body only mentions credentials (for
+example Vercel AI Gateway's `credentialType`) remains recoverable, while 401/403, invalid or
+missing API keys, unauthorized and permission failures stay terminal.
 
 Failed streamed drafts remain raw transcript evidence and are omitted from future model
 projection using append-only context edits. Failed tool-call drafts never execute; completed

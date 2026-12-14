@@ -113,13 +113,52 @@ function exhaustedFallbackBudget(error: string): boolean {
   );
 }
 
-/** Billing exhaustion may be an invalid request, but never overrides authorization failures. */
+const TRANSIENT_STATUS = /^(?:408|425|429|5\d\d)$/;
+const TRANSIENT_TEXT =
+  /timeout|timed.?out|temporarily unavailable|service unavailable|overloaded|rate.?limit|too many requests/i;
+
+/**
+ * The part of a provider error that describes the failure itself. Gateway-style bodies append
+ * routing diagnostics (`providerMetadata`, including `"credentialType":"system"`) that say nothing
+ * about the request's authorization, so only the leading status and the error's own
+ * message/type/code are classified.
+ */
+function describedError(error: string): { status?: string; text: string } {
+  const status = /^\s*(\d{3})\b/.exec(error)?.[1];
+  const open = error.indexOf("{");
+  if (open >= 0) {
+    try {
+      const body: unknown = JSON.parse(error.slice(open));
+      const root = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+      const nested = root.error && typeof root.error === "object" ? root.error : root;
+      const fields = nested as Record<string, unknown>;
+      const parts = [error.slice(0, open), fields.message, fields.type, fields.code].filter(
+        (part): part is string | number => typeof part === "string" || typeof part === "number",
+      );
+      if (parts.length > 1 || typeof root.error === "object")
+        return { status, text: parts.join(" ") };
+    } catch {
+      // Truncated or non-JSON body: fall through to marker trimming.
+    }
+  }
+  const metadata = error.indexOf('"providerMetadata"');
+  return { status, text: metadata >= 0 ? error.slice(0, metadata) : error };
+}
+
+/**
+ * Billing exhaustion may be an invalid request, but never overrides authorization failures.
+ * A transient status or wording (429, 5xx, timeouts) means credential/authentication words are
+ * incidental, as in "504 Authentication service timeout"; explicit 401/403, API-key,
+ * unauthorized and permission failures stay terminal regardless.
+ */
 export function terminalFallbackError(error: string): boolean {
+  const { status, text } = describedError(error);
+  if (status === "401" || status === "403") return true;
+  const transient = status ? TRANSIENT_STATUS.test(status) : TRANSIENT_TEXT.test(text);
   return (
-    /\b(?:401|403)\b|api.?key|credential|not configured|authenticat|unauthorized|permission|refusal|cancel/i.test(
-      error,
-    ) ||
-    (/\b400\b|invalid.request/i.test(error) && !exhaustedFallbackBudget(error))
+    /\b(?:401|403)\b|api.?key|not configured|unauthorized|permission|refusal|cancel/i.test(text) ||
+    (!transient && /credential|authenticat/i.test(text)) ||
+    (/\b400\b|invalid.request/i.test(text) && !exhaustedFallbackBudget(text))
   );
 }
 
