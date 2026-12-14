@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+## [0.5.3]
+
+Requires Node 22.19+ and stable Pi 1.5.2 or newer; the minimum is unchanged from 0.5.2.
+Tested host remains Pi 1.8.0: CI and the package smoke test load the extension with pinned
+Pi 1.8.0 development packages. Other stable hosts at or above the minimum are allowed, not
+guaranteed compatible. Host peer dependencies remain wildcards by Pi's package format.
+This release contains one compatible fix and no breaking changes, so it is a 0.x patch.
+
+### Fixes and performance
+
+- fix: don't treat Gateway credentialType metadata as a terminal auth error (#126) (7d93e6f7d374)
+
+  Profile fallback chains now retry and advance to the next model on transient AI Gateway
+  errors such as 503, 504 and 429, instead of failing after one attempt. Vercel AI Gateway
+  error bodies carry `credentialType` in their provider metadata, which made every Gateway
+  error look like an authentication failure. Fallback now classifies an error by its leading
+  status and its own message, type and code, and ignores provider routing metadata. Real
+  authentication failures such as 401 and 403, invalid or missing API keys, and
+  unauthorized or permission errors stay terminal. Fixes #125. No settings change or
+  migration is needed.
+
 ## [0.5.2]
 
 Requires Node 22.19+ and stable Pi 1.5.2 or newer; the minimum is unchanged from 0.5.1.
