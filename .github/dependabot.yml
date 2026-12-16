@@ -5,6 +5,12 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    groups:
+      # Pi packages depend on each other at exact versions; bumping one alone
+      # nests a second copy under pi-coding-agent and breaks type checks.
+      earendil-works:
+        patterns:
+          - "@earendil-works/*"
   - package-ecosystem: github-actions
     directory: /
     schedule:
