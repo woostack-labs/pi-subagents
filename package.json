@@ -50,7 +50,7 @@
     "pr-title:check": "node scripts/check-pr-title.mjs"
   },
   "dependencies": {
-    "@earendil-works/pi-schema": "1.8.0"
+    "@earendil-works/pi-schema": "1.10.0"
   },
   "devDependencies": {
     "@earendil-works/pi-ai": "1.8.0",
