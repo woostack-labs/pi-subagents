@@ -4,7 +4,7 @@ This page covers host requirements, install sources, updates, pinned versions an
 
 ## Requirements and install sources
 
-Requires **Node 22.19+** and **stable Pi 1.5.2 or newer**. Tested host: Pi 1.8.0;
+Requires **Node 22.19+** and **stable Pi 1.5.2 or newer**. Tested host: Pi 1.10.0;
 other stable versions at or above the minimum are allowed, not guaranteed compatible. Prerelease, older, malformed
 and unknown host versions are rejected before task reads, allocation or model requests.
 Wildcard host peer dependencies follow Pi's package format, not a compatibility promise.
