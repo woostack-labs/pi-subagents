@@ -172,7 +172,7 @@ Set these under `scheduling`. A project or a single task can only lower them.
 A "run" is the first start or one resume. Each resume gets a new allowance of requests, tool calls and time, but not of `spawns`.
 
 - **Requests and tool calls.** At 80% the subagent is told to start wrapping up. Near the limit it can only report what it has, and the result is marked `partial`. If it goes over, the task is cancelled.
-- **Deadline.** The task and its subagents are paused, not cancelled, once their current calls have finished. The conversation is kept and you can resume it. Resume the parent first, then each subagent you want to continue.
+- **Deadline.** The task and its subagents are paused, not cancelled. Calls in progress are stopped, so a build or test command can be cut off partway. The conversation is kept and you can resume it, but check for half-finished work before you do. Resume the parent first, then each subagent you want to continue.
 
 A tool or provider that doesn't respond to a stop request holds its slot until it returns.
 

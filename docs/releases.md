@@ -53,5 +53,7 @@ Never move a tag or reuse a version.
 The workflow signs in to npm through GitHub, so there is no npm token to store or renew.
 
 - **npm**, under the package's Settings → Trusted publishing: organization `woostack-labs`, repository `pi-subagents`, workflow `release.yml`, environment `npm`.
+- **npm**, under Settings → Publishing access: require two-factor authentication and disallow tokens. Revoke any publish tokens you no longer use. A leaked token could otherwise publish without the approval below.
 - **GitHub environment `npm`**: a required reviewer, and only `v*` tags can deploy. Without these, a tag publishes with no approval.
+- **GitHub branch protection on `main`**: both CI checks, `check (22.19.0)` and `check (24)`, are required.
 - **GitHub rulesets**: only maintainers can create or delete `v*` tags.

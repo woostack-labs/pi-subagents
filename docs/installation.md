@@ -41,4 +41,8 @@ Then restart Pi. Before 1.0, a minor release such as 0.5.0 can change behavior, 
 pi install npm:@howarewoo/pi-subagents@0.5.3
 ```
 
-For Git, add a tag: `pi install git:github.com/woostack-labs/pi-subagents@v0.5.3`. A pinned version stays put until you install another one. Going back doesn't undo changes to your settings. Versions before 0.5.0 reject a `delegation.json` that contains `customProfiles`, `projectRoleCeilings` or `projectSpawnTargets`.
+For Git, add a tag: `pi install git:github.com/woostack-labs/pi-subagents@v0.5.3`. A pinned version stays put until you install another one. Going back doesn't undo changes to your settings. Before you go back to a version older than 0.5.0, remove these from your `delegation.json` files, or new tasks fail:
+
+- `customProfiles`, `projectRoleCeilings` and `projectSpawnTargets`, and your own profiles' names in any `spawn` list
+- `fallback` in any profile
+- a `scheduling.deadlineMs` of `0` or above `3600000`
