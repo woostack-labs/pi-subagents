@@ -69,13 +69,6 @@ export const statuses = [
   "failed",
   "cancelled",
 ] as const;
-export function fleetSummary(children: ChildSnapshot[]): string {
-  return children.length
-    ? statuses
-        .map((status) => `${status} ${children.filter((child) => child.status === status).length}`)
-        .join(" · ")
-    : "No tasks · ask the model to delegate_task";
-}
 
 /** Pi footer token thresholds; the SDK does not export its formatter. */
 const compactTokens = (count: number) =>

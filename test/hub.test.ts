@@ -1,7 +1,10 @@
 import { stripVTControlCharacters as stripAnsi } from "node:util";
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { createChildWidget, createHub, taskCard, transcriptLines, safe } from "../src/hub.ts";
+import { createHub } from "../src/hub.ts";
+import { createChildWidget } from "../src/subagent-widget.ts";
+import { safe } from "../src/thread.ts";
+import { taskCard, transcriptLines } from "../src/task-presentation.ts";
 import { DelegationCoordinator, type ChildRef, type ChildSnapshot } from "../src/coordinator.ts";
 import {
   Text,

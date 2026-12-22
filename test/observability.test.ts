@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createFleetProvider } from "../examples/controlled-fleet.ts";
-import { createChildWidget, transcriptLines, taskCard } from "../src/hub.ts";
+import { createChildWidget } from "../src/subagent-widget.ts";
+import { taskCard, transcriptLines } from "../src/task-presentation.ts";
 import { fixture, eventually } from "./fixtures.ts";
 
 test(

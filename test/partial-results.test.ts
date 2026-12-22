@@ -11,8 +11,7 @@ import { CustomMessageComponent, initTheme } from "@earendil-works/pi-coding-age
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { fixture, eventually } from "./fixtures.ts";
 import { DEFAULT_POLICY } from "../src/scheduling.ts";
-import { taskCard } from "../src/hub.ts";
-import { taskDetails } from "../src/task-presentation.ts";
+import { taskCard, taskDetails } from "../src/task-presentation.ts";
 
 type Context = Parameters<FauxResponseFactory>[0];
 const userText = (context: Context, first = false) => {

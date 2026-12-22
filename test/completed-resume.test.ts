@@ -8,7 +8,7 @@ import {
   fauxToolCall,
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
-import { ModelRegistry } from "@earendil-works/pi-coding-agent";
+import { ModelRegistry, SessionManager } from "@earendil-works/pi-coding-agent";
 import { fixture, eventually } from "./fixtures.ts";
 
 const latestUser = (context: Parameters<FauxResponseFactory>[0]) => {
@@ -67,7 +67,7 @@ test("completed restoration preserves exact SDK entry context, transcript, evide
   assert.equal(after.telemetry.requests, 5);
   assert.deepEqual(after.windowStart, { requests: 4, toolCalls: 1 });
   assert.equal(
-    JSON.stringify(f.coordinator.reopenTranscript(ref).messages),
+    JSON.stringify(SessionManager.open(after.transcript!).buildSessionContext().messages),
     JSON.stringify(f.coordinator.messages(ref)),
   );
 });

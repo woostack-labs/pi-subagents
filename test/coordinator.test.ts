@@ -18,7 +18,7 @@ import {
   fauxAssistantMessage,
   fauxToolCall,
 } from "@earendil-works/pi-ai";
-import { childResources } from "../src/coordinator.ts";
+import { childResources } from "../src/child-execution.ts";
 import { createHub } from "../src/hub.ts";
 import { ProcessTerminal, TuiMainScreen, oklchColor, visibleWidth } from "@earendil-works/pi-tui";
 import { fixture, eventually } from "./fixtures.ts";
@@ -44,7 +44,7 @@ test(
     assert.equal(state.model.provider, model.getModel().provider);
     assert.equal(state.telemetry.requests, 2);
     assert.ok(state.telemetry.tokens);
-    const reopened = coordinator.reopenTranscript(ref);
+    const reopened = SessionManager.open(state.transcript!).buildSessionContext();
     assert.deepEqual(
       getCurrentTools(reopened.messages)
         .map((tool) => tool.name)
