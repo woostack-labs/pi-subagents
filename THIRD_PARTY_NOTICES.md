@@ -1,6 +1,6 @@
 # Third-party notices
 
-The complete-resource-loader shape in `src/coordinator.ts` is adapted from Pi 1.5.2’s `examples/sdk/12-full-control.ts` (earendil-works/pi, commit b4afdddf44e059c67ccf5097e5317d913521b470).
+The complete-resource-loader shape in `src/child-execution.ts` is adapted from Pi 1.5.2’s `examples/sdk/12-full-control.ts` (earendil-works/pi, commit b4afdddf44e059c67ccf5097e5317d913521b470).
 
 MIT License
 
