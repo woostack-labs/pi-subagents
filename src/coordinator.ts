@@ -8,11 +8,7 @@ import { requireSupportedHost } from "./supported-host.ts";
 import { leafDenial, toolProvenance, type CapabilityDenial } from "./capabilities.ts";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
-import {
-  SessionManager,
-  type AgentSession,
-  type AgentSessionEvent,
-} from "@earendil-works/pi-coding-agent";
+import { type AgentSession, type AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import { clippedText, resultValidator } from "./outcomes.ts";
 import {
   allowsModel,
@@ -1731,11 +1727,6 @@ export class DelegationCoordinator {
     if (historical) return structuredClone(historical.messages);
     const entry = this.entry(ref);
     return structuredClone(entry.session?.messages ?? entry.finalizedMessages ?? []);
-  }
-  reopenTranscript(ref: ChildRef) {
-    const path = this.snapshot(ref)?.transcript;
-    if (!path) throw new Error("No transcript yet");
-    return SessionManager.open(path).buildSessionContext();
   }
   shutdown(): Promise<void> {
     this.closing = true;
