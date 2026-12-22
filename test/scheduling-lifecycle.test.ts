@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { ModelRegistry } from "@earendil-works/pi-coding-agent";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import { fixture, eventually } from "./fixtures.ts";
-import { taskCard, createChildWidget } from "../src/hub.ts";
+import { createChildWidget } from "../src/subagent-widget.ts";
+import { taskCard } from "../src/task-presentation.ts";
 import { DEFAULT_POLICY } from "../src/scheduling.ts";
 import type { ChildSnapshot } from "../src/coordinator.ts";
 

@@ -19,9 +19,6 @@ import {
   type ThreadDependencies,
   type ThreadAnchor,
 } from "./thread.ts";
-export { safe } from "./thread.ts";
-export { createChildWidget } from "./subagent-widget.ts";
-export { agentLabel, fleetSummary, taskCard, transcriptLines } from "./task-presentation.ts";
 import {
   agentLabel,
   assignmentHeadline,

@@ -62,7 +62,6 @@ import type {
   StartTask,
 } from "./delegation-types.ts";
 import { createChildExecution, type ExecutionRecord } from "./child-execution.ts";
-export { childResources } from "./child-execution.ts";
 
 type Entry = ExecutionRecord & {
   done: Promise<void>;
