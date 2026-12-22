@@ -25,8 +25,8 @@
     "index.ts",
     "src",
     "docs",
+    "!docs/releases.md",
     "README.md",
-    "ARCHITECTURE.md",
     "CHANGELOG.md",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md"

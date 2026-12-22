@@ -1,48 +1,34 @@
-# Shared checkout, lifetime and scheduling
+# Workspaces and lifetime
 
-This page explains where subagents run, how long they live, and how to pair the extension with worktrees and a scheduler.
+Subagents work in your checkout, inside your running Pi session.
 
-Subagents use your checkout unless you supply an existing directory as `cwd`. Parent permission hooks still apply and may deny access. **Writers and parent tools may run together**, bounded by ordinary FIFO capacity. Workspace selection is not a sandbox. Coordinate shared writes, including manual commands, external editors and other sessions. See [workspace safety](design-decisions.md#why-workspaces-are-caller-managed-and-writes-are-caller-coordinated).
+## Shared files
 
-Keep the parent runtime alive until work finishes. Shutdown or reload aborts and drains children; there is no restart recovery or cross-parent revival. Saved transcripts and results may contain sensitive task, tool and model output; protect them like your main Pi transcripts.
+Several subagents can write at the same time as you and Pi. Nothing locks files, merges edits or undoes them. Give each writer its own files, and keep Git operations and generated files to one task at a time. A review that runs while others are writing may see half-finished work, so run it again when they are done.
 
-## Why worktrees are managed externally
+Stopping a task doesn't undo what it already wrote. Check the files before you retry or resume.
 
-Create or select a workspace externally, then pass `cwd` as in the
-[native orchestration example](usage.md#native-orchestration). The caller owns it throughout the
-assignment, including inspection, integration and removal. Automatic worktree creation,
-commits, apply and cleanup are intentionally outside scope, not planned features.
+## Run in another directory
 
-Separate worktrees do not isolate shared external resources or provide a sandbox.
-See [workspace ownership and writer coordination](design-decisions.md#why-workspaces-are-caller-managed-and-writes-are-caller-coordinated).
+Pass `cwd` to run a task in an existing directory, such as a Git worktree you made:
 
-## Why workflows and scheduling stay external
+- File paths and shell commands are resolved in that directory. Your session's permission checks still run, and they see the full paths and a `cd` in front of shell commands.
+- Settings and trust still come from the directory Pi was started in. The other directory's `.pi/delegation.json` is not read.
+- **This is not a sandbox.** A subagent can reach anything your session's permissions allow, including files outside the directory.
+- Paths that start with `~` or `@` are refused.
 
-Separate packages can compose the public delegation tools and own when and how to run
-assignments within the parent runtime. This does not grant automatic tool/context
-inheritance or promise compatibility with existing third-party workflow packages.
-See [orchestration boundaries](design-decisions.md#why-orchestration-stays-with-the-caller).
+This extension doesn't create, commit, merge or remove worktrees. You or another tool do that, so you choose the branch and decide what gets merged.
 
-Scheduling is left out on purpose, so any scheduling extension can run alongside this one
-and be swapped for another. This extension registers no scheduling tool, timer or cron
-state. A scheduler therefore cannot collide with its tool names or duplicate its timers,
-and you are not locked in to one scheduler.
+## How long tasks live
 
-[`@howarewoo/pi-schedule`](https://github.com/woostack-labs/pi-schedule) is one standalone
-companion. It shares no code, imports, configuration or state with this extension, and
-each works without the other:
+Tasks run inside your Pi session. Closing Subagent Hub doesn't stop them, but quitting Pi or running `/reload` stops them all, and they can't be resumed afterwards. Their [saved output](usage.md#saved-output) stays on disk.
 
-```sh
-pi install npm:@howarewoo/pi-schedule
-```
+## Use with a scheduler
 
-For periodic orchestrator check-ins:
+This extension has no scheduler, so you can pair it with any extension that does. For example, [`@howarewoo/pi-schedule`](https://github.com/woostack-labs/pi-schedule) can check on long background tasks:
 
-1. The parent launches async subagents with `subagent` (async by default) or a background
-   `delegate_task` call, and keeps each returned `id`.
-2. The parent schedules a check-in with pi-schedule's `schedule` tool. `cron` creates a
-   recurring job; `in` (for example `"in": "30m"`, minimum 1 minute) creates a one-shot
-   delay instead:
+1. Start the tasks in the background and keep their IDs.
+2. Create a recurring prompt with pi-schedule's `schedule` tool:
 
    ```json
    {
@@ -53,19 +39,6 @@ For periodic orchestrator check-ins:
    }
    ```
 
-3. When the job fires, the parent wakes and calls `subagent` with
-   `{"action":"status","id":"<task id>"}`, then
-   `{"action":"steer","id":"<task id>","message":"…"}` for a stalled worker, or
-   `action:"stop"` for one that should not continue.
-4. Completed subagents still wake the parent on their own. Once the batch has finished,
-   the parent cancels the job with `schedule` `{"action":"cancel","id":"<job id>"}`
-   (`{"action":"list"}` shows job ids), so no further turns fire.
+3. Cancel it when the tasks are done, with `{"action":"cancel","id":"<job id>"}`. Every run starts a turn and uses tokens.
 
-Both extensions respect the same live-parent session lifetime, with no daemon or OS
-crontab. Scheduled jobs fire only while the session that created them is running, just as
-async subagents need their live parent. Quitting Pi stops jobs and aborts and drains
-subagents. pi-schedule restores saved jobs when a session is reopened (`/reload`,
-`/resume`, `pi -c`), but subagents aborted by shutdown or `/reload` are not revived, so
-cancel check-ins left over from an earlier runtime. Schedule from the parent: subagents do
-not load ambient extensions, so a child cannot call `schedule`. Every fire starts a parent
-model turn and costs tokens.
+Finished tasks wake Pi on their own, so the check-in is only for tasks that stall. pi-schedule restores its jobs when you reopen a session, but the subagents are gone by then, so cancel old check-ins. Schedule from your main session, because subagents don't load other extensions.

@@ -283,17 +283,29 @@ test("local routing is independent, accepts authorized subsequences and fails cl
   );
 });
 
-test("documented additive global/project examples resolve through the shared parser", async () => {
-  const { readFile } = await import("node:fs/promises");
-  const text = await readFile(new URL("../docs/delegation-contract.md", import.meta.url), "utf8");
-  const section = text
-    .split("### Custom definitions and project-role ceilings")[1]
-    .split("## Capacity and bounded execution")[0];
-  const examples = [...section.matchAll(/```json\n([\s\S]*?)\n```/g)].map((match) =>
-    JSON.parse(match[1]),
+test("global and project role examples resolve together", () => {
+  const role = { tools: ["read"], skills: [], spawn: [], coordination: [] };
+  const catalog = resolveProfileCatalog(
+    {
+      customProfiles: {
+        "docs-audit": { ...role, description: "Audit docs", prompt: "Inspect the docs." },
+      },
+      projectRoleCeilings: ["scout"],
+      projectSpawnTargets: { "release-audit": "scout" },
+      general: { spawn: ["scout", "review", "docs-audit", "release-audit"] },
+    },
+    {
+      customProfiles: {
+        "docs-audit": { prompt: "Audit this project only." },
+        "release-audit": {
+          ...role,
+          ceiling: "scout",
+          description: "Release audit",
+          prompt: "Inspect the release evidence.",
+        },
+      },
+    },
   );
-  assert.equal(examples.length, 2);
-  const catalog = resolveProfileCatalog(examples[0], examples[1]);
   assert.equal(catalog.provenance["docs-audit"].projectOverride, true);
   assert.equal(catalog.provenance["release-audit"].ceiling, "scout");
   assert.deepEqual(catalog.profiles.find((profile) => profile.name === "release-audit")!.tools, [
