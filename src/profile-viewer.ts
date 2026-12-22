@@ -1,47 +1,31 @@
 import type { Skill } from "@earendil-works/pi-coding-agent";
+import { matchesKey, visibleWidth, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
 import {
-  matchesKey,
-  visibleWidth,
-  wrapTextWithAnsi,
-  type Component,
-  type KeybindingsManager,
-} from "@earendil-works/pi-tui";
-import {
-  profileCell as cell,
+  clamp,
   profileChainRow,
+  profileColumns,
+  profileFrame,
   profileRowPaint,
+  profileScroll,
   profileSettingLines,
+  type ProfileKeys,
   type ProfilePanelTheme,
 } from "./profile-presentation.ts";
 import {
+  isEmptyGrant,
   profileOverview,
   profileOverviewValue,
   profileSettingLabels,
   profileSettingHelp,
-  profileRawRole,
   profileSettingFields,
   type ProfileSetting,
 } from "./profile-overview.ts";
 import { safe } from "./thread.ts";
-import {
-  resolveProfileCatalog,
-  resolvedCatalogProfiles,
-  type Profile,
-  type ProfileCatalog,
-} from "./profiles.ts";
+import { rawProfile } from "./profile-config.ts";
+import { resolveProfileCatalog, type Profile, type ProfileCatalog } from "./profiles.ts";
 
 export const profileToolPolicy =
   "Profile tools are maximum allowlists, not requirements. Admission intersects callable parent builtins without activating tools. Command context has no callable-tool dispatcher: effective tools are unknown here. Active declarations are not proof of callability. General inherits available parent skills and callable builtins within its ceiling, not parent instructions/history; only operator-reviewed leaf tools may be forwarded and callers coordinate concurrent writes. Leaf grants assert trusted code, not a sandbox. Inspect task snapshot tools, leafTools, skills and capabilityDenials for admitted grants.";
-
-/** Resolve through the same trust/config/skill validation boundary used by admission. */
-export async function resolvedProfiles(
-  cwd: string,
-  trusted: boolean,
-  operatorDir?: string,
-  availableSkills: readonly Skill[] = [],
-): Promise<Profile[]> {
-  return resolvedCatalogProfiles(cwd, trusted, operatorDir, availableSkills);
-}
 
 /** `line` is pre-rendered and already fits the detail width. */
 type DetailLine = { text: string; heading?: boolean; line?: string };
@@ -163,7 +147,7 @@ function details(
 export function createProfileViewer(
   profiles: readonly Profile[],
   theme: ProfilePanelTheme,
-  keys: Pick<KeybindingsManager, "matches" | "getKeys">,
+  keys: ProfileKeys,
   requestRender: () => void,
   done: () => void,
   availableRows: () => number,
@@ -188,12 +172,11 @@ export function createProfileViewer(
   let maximum = 0;
   let compact = true;
   let focus: "profiles" | "settings" = "profiles";
-
   let setting: ProfileSetting = "description";
   let panel: ProfileSetting | undefined;
   let settingKeys: ProfileSetting[] = [];
   let follow = true;
-  let visibleSettings = new Set<ProfileSetting>();
+  const visibleSettings = new Set<ProfileSetting>();
   const scrollPositions = new Map<string, number>();
   let renderWidth = 0;
   const component: Component = {
@@ -205,9 +188,10 @@ export function createProfileViewer(
       const height = Math.max(1, Math.floor(availableRows()));
       const close = keys.getKeys("tui.select.cancel").join("/") || "unbound";
       const confirm = safe(keys.getKeys("tui.select.confirm").join("/") || "unbound");
-      const paint = profileRowPaint(theme, width);
       const fallback = () =>
-        [`Profiles · ${safe(close)}: close`, "Resize for details"].slice(0, height).map(paint);
+        [`Profiles · ${safe(close)}: close`, "Resize for details"]
+          .slice(0, height)
+          .map(profileRowPaint(theme, width));
       compact = true;
       if (width < 24) return fallback();
       const inner = width - 4;
@@ -221,8 +205,7 @@ export function createProfileViewer(
       ].flatMap((line) => wrapTextWithAnsi(line, inner));
       // Frames, divider and hints are reserved before assigning any viewport rows.
       const bodyHeight = height - 3 - footer.length;
-      const listHeight = wide ? bodyHeight : 1;
-      const detailHeight = wide ? bodyHeight : bodyHeight - listHeight - 1;
+      const detailHeight = wide ? bodyHeight : bodyHeight - 2;
       if (detailHeight < 4) return fallback();
       viewport = detailHeight - 6;
       if (viewport < 1) return fallback();
@@ -230,7 +213,7 @@ export function createProfileViewer(
       const profile = profiles[selected];
       const name = profile ? safe(profile.name).replaceAll("\n", " ") : "No selection";
       const provenance = profile && options.catalog?.provenance[profile.name];
-      const roleRows = Math.max(1, listHeight - 6);
+      const roleRows = Math.max(1, bodyHeight - 6);
       const start = Math.max(0, selected - roleRows + 1);
       const roster = wide
         ? [
@@ -313,80 +296,55 @@ export function createProfileViewer(
 
       let lines = content.flatMap(({ text, heading, line }) => {
         if (line) return [line];
-        const wrappedLines = safe(text)
+        return safe(text)
           .split("\n")
-          .flatMap((line) =>
-            wrapTextWithAnsi(line, rightWidth).map((wrapped) =>
-              heading
-                ? theme.style(wrapped, { fg: "accent", bold: true })
-                : theme.fg("text", wrapped),
-            ),
+          .flatMap((line) => wrapTextWithAnsi(line, rightWidth))
+          .map((wrapped) =>
+            heading
+              ? theme.style(wrapped, { fg: "accent", bold: true })
+              : theme.fg("text", wrapped),
           );
-
-        return wrappedLines;
       });
-      visibleSettings = new Set();
       if (profile && !panel) {
-        let count = 0;
-
-        settingKeys = [];
+        lines = [];
+        const starts = new Map<ProfileSetting, number>();
         const metadata = (key: ProfileSetting) => {
           if (!options.catalog?.global || key === "advanced") return "";
-          const layers = {
-            global: options.catalog.global,
-            project: options.trusted ? (options.catalog.project ?? {}) : {},
-          };
           const fields = profileSettingFields(key);
-          for (const layer of ["project", "global"] as const) {
-            const raw = profileRawRole(layers, layer, profile.name);
+          for (const [label, layer] of [
+            ["Project", (options.trusted && options.catalog.project) || {}],
+            ["Global", options.catalog.global],
+          ] as const) {
+            const raw = rawProfile(layer, profile.name);
             if (fields.some((f) => Object.hasOwn(raw, f)))
-              return `${fields.some((f) => Array.isArray(raw[f]) && (raw[f] as unknown[]).length === 0) ? "explicit empty · " : ""}${layer === "global" ? "Global" : "Project"} override`;
+              return `${fields.some((f) => isEmptyGrant(raw[f])) ? "explicit empty · " : ""}${label} override`;
           }
           return "inherited";
         };
-        lines = profileOverview(profile).flatMap((item) => {
+        for (const item of profileOverview(profile)) {
           if (!item.key) {
-            const heading = [theme.style(item.heading!, { fg: "accent", bold: true }), ""];
-            count += heading.length;
-            return heading;
+            lines.push(theme.style(item.heading!, { fg: "accent", bold: true }), "");
+            continue;
           }
-          const key = item.key;
-          settingKeys.push(key);
-          const from = count;
-          const rendered = [
+          starts.set(item.key, lines.length);
+          lines.push(
             ...profileSettingLines(
               theme,
-              profileSettingLabels[key],
+              profileSettingLabels[item.key],
               profileOverviewValue(theme, item),
               rightWidth,
-              key === setting && focus === "settings",
-              metadata(key),
+              item.key === setting && focus === "settings",
+              metadata(item.key),
             ),
             "",
-          ];
-          count += rendered.length;
-          if (follow && key === setting && focus === "settings") {
-            if (from < offset) offset = from;
-            else if (from >= offset + viewport) offset = from;
-          }
-          return rendered;
-        });
-        let index = 0;
-        for (const item of profileOverview(profile)) {
-          const size = item.key
-            ? profileSettingLines(
-                theme,
-                profileSettingLabels[item.key],
-                profileOverviewValue(theme, item),
-                rightWidth,
-                false,
-                metadata(item.key),
-              ).length + 1
-            : 2;
-          if (item.key && index >= offset && index < offset + viewport)
-            visibleSettings.add(item.key);
-          index += size;
+          );
         }
+        settingKeys = [...starts.keys()];
+        const active = starts.get(setting);
+        if (follow && focus === "settings" && active !== undefined)
+          if (active < offset || active >= offset + viewport) offset = active;
+        for (const [key, start] of starts)
+          if (start >= offset && start < offset + viewport) visibleSettings.add(key);
         follow = false;
       }
       maximum = Math.max(0, lines.length - viewport);
@@ -415,35 +373,15 @@ export function createProfileViewer(
           `${profiles.length ? selected + 1 : 0}/${profiles.length} · detail ${offset + 1}–${Math.min(lines.length, offset + viewport)}/${lines.length}`,
         ),
       ];
-      const body = wide
-        ? Array.from(
-            { length: bodyHeight },
-            (_, index) =>
-              cell(roster[index] ?? "", leftWidth) +
-              theme.fg("border", " │ ") +
-              cell(detail[index] ?? "", rightWidth),
-          )
-        : [
-            ...roster,
-            ...Array(Math.max(0, listHeight - roster.length)).fill(""),
-            theme.fg("border", "─".repeat(inner)),
-            ...detail,
-          ];
-      const row = (text: string) =>
-        paint(theme.fg("border", "│") + ` ${cell(text, inner)} ` + theme.fg("border", "│"));
-      const frame = (left: string, title: string, right: string) =>
-        paint(
-          theme.fg("border", left) +
-            theme.fg("accent", title) +
-            theme.fg("border", "─".repeat(Math.max(0, width - 2 - visibleWidth(title))) + right),
-        );
-      return [
-        frame("╭", " Subagent Profiles ", "╮"),
-        ...body.map(row),
-        frame("├", "", "┤"),
-        ...footer.map((line) => row(theme.fg("muted", line))),
-        frame("╰", "", "╯"),
-      ];
+      return profileFrame(
+        theme,
+        width,
+        " Subagent Profiles ",
+        wide
+          ? profileColumns(theme, bodyHeight, [roster, leftWidth], [detail, rightWidth])
+          : [...roster, theme.fg("border", "─".repeat(inner)), ...detail],
+        footer,
+      );
     },
     handleInput(data) {
       component.render(renderWidth);
@@ -492,30 +430,26 @@ export function createProfileViewer(
       if (keys.matches(data, "tui.select.up") || keys.matches(data, "tui.select.down")) {
         const delta = keys.matches(data, "tui.select.up") ? -1 : 1;
         if (focus === "settings") {
-          if (panel) offset = Math.max(0, Math.min(maximum, offset + delta));
+          if (panel) offset = clamp(offset + delta, maximum);
           else {
             setting =
-              settingKeys[
-                Math.max(0, Math.min(settingKeys.length - 1, settingKeys.indexOf(setting) + delta))
-              ] ?? "description";
+              settingKeys[clamp(settingKeys.indexOf(setting) + delta, settingKeys.length - 1)] ??
+              "description";
             follow = true;
           }
         } else {
           if (profiles[selected]) scrollPositions.set(profiles[selected].name, offset);
-          selected = Math.max(0, Math.min(profiles.length - 1, selected + delta));
+          selected = clamp(selected + delta, profiles.length - 1);
           offset = scrollPositions.get(profiles[selected]?.name ?? "") ?? 0;
           panel = undefined;
           setting = "description";
           follow = true;
         }
-      } else if (data === "j") offset = Math.min(maximum, offset + 1);
-      else if (data === "k") offset = Math.max(0, offset - 1);
-      else if (keys.matches(data, "tui.select.pageDown"))
-        offset = Math.min(maximum, offset + viewport);
-      else if (keys.matches(data, "tui.select.pageUp")) offset = Math.max(0, offset - viewport);
-      else if (matchesKey(data, "home")) offset = 0;
-      else if (matchesKey(data, "end")) offset = maximum;
-      else return;
+      } else {
+        const next = profileScroll(data, keys, offset, maximum, viewport);
+        if (next === undefined) return;
+        offset = next;
+      }
       requestRender();
     },
     invalidate() {},

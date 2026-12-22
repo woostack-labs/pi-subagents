@@ -1,30 +1,28 @@
 import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
-import {
-  SelectList,
-  matchesKey,
-  truncateToWidth,
-  visibleWidth,
-  wrapTextWithAnsi,
-  type Component,
-  type KeybindingsManager,
-} from "@earendil-works/pi-tui";
+import { SelectList, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
 import { isDeepStrictEqual } from "node:util";
 import {
+  bundledNames,
+  customProfiles,
+  editProfile,
+  rawProfile,
   ProfileConfigDraft,
   ProfileConfigError,
   type ProfileDraftOptions,
   type ProfileDestination,
 } from "./profile-config.ts";
-import {
-  bundledProfiles,
-  validateCustomRoleName,
-  type Profile,
-  type ProfileCatalog,
-} from "./profiles.ts";
+import { validateCustomRoleName, type Profile, type ProfileCatalog } from "./profiles.ts";
 import { createProfileViewer } from "./profile-viewer.ts";
 import {
-  profileCell as cell,
+  clamp,
+  profileColumns,
+  profileFrame,
+  profileOverlay,
   profileRowPaint,
+  profileRows,
+  profileScroll,
+  profileSelectTheme,
+  type ProfileKeys,
   type ProfilePanelTheme,
 } from "./profile-presentation.ts";
 import { safe } from "./thread.ts";
@@ -45,13 +43,12 @@ export type ProfileEditorOptions = ProfileDraftOptions & {
   modelCatalog?: ProfileModelSource;
 };
 type Show = (view: ProfileEditorView) => Promise<string | undefined>;
-type ScreenKeys = Pick<KeybindingsManager, "matches" | "getKeys">;
 
 /** Bounded native selection/detail screen. Text dialogs run only after this interaction closes. */
 export function createProfileEditorScreen(
   view: ProfileEditorView,
   theme: ProfilePanelTheme,
-  keys: ScreenKeys,
+  keys: ProfileKeys,
   requestRender: () => void,
   done: (choice: string | undefined) => void,
   availableRows: () => number,
@@ -66,14 +63,13 @@ export function createProfileEditorScreen(
     render(width) {
       width = Math.max(0, width);
       const height = Math.max(1, Math.floor(availableRows()));
-      const paint = profileRowPaint(theme, width);
       const close = safe(keys.getKeys("tui.select.cancel").join("/") || "Esc");
       const confirm = safe(keys.getKeys("tui.select.confirm").join("/") || "Enter");
       compact = width < 24 || height < 12;
       if (compact)
         return ["Profiles · resize", "Transaction retained", `${close}: back`]
           .slice(0, height)
-          .map(paint);
+          .map(profileRowPaint(theme, width));
       const inner = width - 4;
       const footer = [
         `↑↓ action · ${confirm} select · ${close} back`,
@@ -92,13 +88,7 @@ export function createProfileEditorScreen(
           label: safe(choice.label).replaceAll("\n", " "),
         })),
         Math.max(1, menuHeight - 1),
-        {
-          selectedPrefix: (text) => theme.fg("accent", text),
-          selectedText: (text) => theme.fg("accent", text),
-          description: (text) => theme.fg("muted", text),
-          scrollInfo: (text) => theme.fg("muted", text),
-          noMatch: (text) => theme.fg("warning", text),
-        },
+        profileSelectTheme(theme),
       );
       menu.setSelectedIndex(selected);
       const roster = menu.render(menuWidth).slice(0, menuHeight);
@@ -121,33 +111,20 @@ export function createProfileEditorScreen(
           `Detail ${offset + 1}–${Math.min(lines.length, offset + viewport)}/${lines.length}`,
         ),
       ];
-      const body = wide
-        ? Array.from(
-            { length: bodyHeight },
-            (_, index) =>
-              cell(roster[index] ?? "", menuWidth) +
-              theme.fg("border", " │ ") +
-              cell(detail[index] ?? "", detailWidth),
-          )
-        : [
-            ...roster,
-            ...Array(Math.max(0, menuHeight - roster.length)).fill(""),
-            theme.fg("border", "─".repeat(inner)),
-            ...detail,
-          ];
-      const row = (text: string) =>
-        theme.fg("border", "│") + ` ${cell(text, inner)} ` + theme.fg("border", "│");
-      const frame = (left: string, title: string, right: string) =>
-        theme.fg("border", left) +
-        theme.fg("accent", truncateToWidth(title, width - 2)) +
-        theme.fg("border", "─".repeat(Math.max(0, width - 2 - visibleWidth(title))) + right);
-      return [
-        frame("╭", ` ${safe(view.title).replaceAll("\n", " ")} `, "╮"),
-        ...body.map(row),
-        frame("├", "", "┤"),
-        ...footer.map((line) => row(theme.fg("muted", line))),
-        frame("╰", "", "╯"),
-      ].map(paint);
+      return profileFrame(
+        theme,
+        width,
+        ` ${safe(view.title).replaceAll("\n", " ")} `,
+        wide
+          ? profileColumns(theme, bodyHeight, [roster, menuWidth], [detail, detailWidth])
+          : [
+              ...roster,
+              ...Array(Math.max(0, menuHeight - roster.length)).fill(""),
+              theme.fg("border", "─".repeat(inner)),
+              ...detail,
+            ],
+        footer,
+      );
     },
     handleInput(data) {
       if (keys.matches(data, "tui.select.cancel")) {
@@ -160,41 +137,21 @@ export function createProfileEditorScreen(
         done(view.choices[selected]?.value);
         return;
       }
-      if (keys.matches(data, "tui.select.up")) {
-        selected = Math.max(0, selected - 1);
+      const up = keys.matches(data, "tui.select.up");
+      if (up || keys.matches(data, "tui.select.down")) {
+        selected = clamp(selected + (up ? -1 : 1), view.choices.length - 1);
         offset = 0;
-      } else if (keys.matches(data, "tui.select.down")) {
-        selected = Math.min(view.choices.length - 1, selected + 1);
-        offset = 0;
-      } else if (data === "j") offset = Math.min(maximum, offset + 1);
-      else if (data === "k") offset = Math.max(0, offset - 1);
-      else if (keys.matches(data, "tui.select.pageDown"))
-        offset = Math.min(maximum, offset + viewport);
-      else if (keys.matches(data, "tui.select.pageUp")) offset = Math.max(0, offset - viewport);
-      else if (matchesKey(data, "home")) offset = 0;
-      else if (matchesKey(data, "end")) offset = maximum;
-      else return;
+      } else {
+        const next = profileScroll(data, keys, offset, maximum, viewport);
+        if (next === undefined) return;
+        offset = next;
+      }
       requestRender();
     },
     invalidate() {},
   };
 }
 
-const bundledNames = new Set(bundledProfiles().map((profile) => profile.name));
-function entries(layer: Record<string, unknown>): Record<string, unknown> {
-  return (layer.customProfiles ?? {}) as Record<string, unknown>;
-}
-function rawRole(layer: Record<string, unknown>, name: string): Record<string, unknown> {
-  return ((bundledNames.has(name) ? layer[name] : entries(layer)[name]) ?? {}) as Record<
-    string,
-    unknown
-  >;
-}
-function editRole(draft: ProfileConfigDraft, name: string): Record<string, unknown> {
-  if (bundledNames.has(name)) return (draft.value[name] ??= {}) as Record<string, unknown>;
-  const custom = (draft.value.customProfiles ??= {}) as Record<string, unknown>;
-  return (custom[name] ??= {}) as Record<string, unknown>;
-}
 function display(value: unknown): string {
   return value === undefined ? "<unset / inherited>" : JSON.stringify(value);
 }
@@ -294,35 +251,38 @@ export function profileSaveReview(
     ],
   };
 }
-async function finiteList(
-  show: Show,
-  title: string,
-  notes: string[],
-  initial: readonly string[],
-  choices: readonly string[],
-  reset: boolean,
-  label: (value: string) => string = (value) => value,
-): Promise<string[] | "reset" | undefined> {
-  let selected = [...initial];
+async function ceilings(show: Show, draft: ProfileConfigDraft): Promise<void> {
+  let selected = [...((draft.value.projectRoleCeilings ?? []) as string[])];
   for (;;) {
     const action = await show({
-      title,
-      lines: [...notes, `Explicit selection: ${display(selected)}`],
+      title: "Operator project-role ceiling authorization",
+      lines: [
+        "GLOBAL: all trusted projects; independent local authority, not a spawn grant.",
+        `Write path: ${draft.path}`,
+        `Explicit selection: ${display(selected)}`,
+      ],
       choices: [
         { value: "back", label: "Back without changes" },
-        ...(reset ? [{ value: "reset", label: "Reset / inherit" }] : []),
+        { value: "reset", label: "Reset / inherit" },
         { value: "apply", label: "Apply explicit selection" },
         { value: "empty", label: "Explicit empty grant []" },
-        ...[...new Set([...choices, ...selected])].map((value) => ({
+        ...[
+          ...new Set([...bundledNames, ...Object.keys(customProfiles(draft.value)), ...selected]),
+        ].map((value) => ({
           value: `toggle:${value}`,
-          label: `${selected.includes(value) ? "[x]" : "[ ]"} ${label(value)}`,
+          label: `${selected.includes(value) ? "[x]" : "[ ]"} ${value}`,
         })),
       ],
     });
     if (!action || action === "back") return;
-    if (action === "reset") return "reset";
-    if (action === "apply") return selected;
-    if (action === "empty") return [];
+    if (action === "reset") {
+      delete draft.value.projectRoleCeilings;
+      return;
+    }
+    if (action === "apply" || action === "empty") {
+      draft.value.projectRoleCeilings = action === "empty" ? [] : selected;
+      return;
+    }
     const value = action.slice("toggle:".length);
     selected = selected.includes(value)
       ? selected.filter((item) => item !== value)
@@ -375,7 +335,7 @@ async function registrations(
         : action.slice("edit:".length);
     if (name === undefined) continue;
     validateCustomRoleName(name);
-    if (Object.hasOwn(entries(draft.value), name))
+    if (Object.hasOwn(customProfiles(draft.value), name))
       throw new Error(`Registered target collides with global custom role: ${name}`);
     const choice = await show({
       title: `Required ceiling for ${name}`,
@@ -413,7 +373,7 @@ async function createRole(
   validateCustomRoleName(name);
   if (
     draft.catalog.profiles.some((p) => p.name === name) ||
-    Object.hasOwn(entries(draft.value), name)
+    Object.hasOwn(customProfiles(draft.value), name)
   )
     throw new Error(`Role already exists: ${name}; no shadowing or silent conversion`);
   let ceiling: string | undefined;
@@ -507,10 +467,10 @@ async function stageDeletion(
     .map(([target]) => target);
   draft.deleteCustomRole(name);
   for (;;) {
-    const spawn = [...bundledNames, ...Object.keys(entries(draft.value))].flatMap((role) =>
+    const spawn = [...bundledNames, ...Object.keys(customProfiles(draft.value))].flatMap((role) =>
       [...new Set([name, ...affectedTargets])]
         .filter((target) =>
-          (rawRole(draft.value, role).spawn as string[] | undefined)?.includes(target),
+          (rawProfile(draft.value, role).spawn as string[] | undefined)?.includes(target),
         )
         .map((target) => ({ role, target })),
     );
@@ -568,22 +528,17 @@ async function stageDeletion(
       draft.value.projectRoleCeilings = ceilings!.filter((role) => role !== name);
     else {
       const [role, target] = action.slice("spawn:".length).split(":");
-      editRole(draft, role).spawn = (rawRole(draft.value, role).spawn as string[]).filter(
-        (value) => value !== target,
-      );
+      editProfile(draft.value, role).spawn = (
+        rawProfile(draft.value, role).spawn as string[]
+      ).filter((value) => value !== target);
     }
   }
 }
 
-function errorView(error: unknown, editable: boolean): ProfileEditorView {
+function errorView(error: unknown): ProfileEditorView {
   return {
     title: "Profile configuration error",
-    choices: editable
-      ? [
-          { value: "keep", label: "Keep editing draft" },
-          { value: "reload", label: "Reload / review disk" },
-        ]
-      : [{ value: "back", label: "Back / close" }],
+    choices: [{ value: "back", label: "Back / close" }],
     lines: [
       String(error),
       "Draft retained. No automatic repair, force-overwrite or rollback.",
@@ -638,21 +593,8 @@ export async function runProfileStructuralTransaction(
       )
         draft.resetOverride(name);
     } else if (action === "registrations") await registrations(ctx, show, draft);
-    else if (action === "ceilings") {
-      const value = await finiteList(
-        show,
-        "Operator project-role ceiling authorization",
-        [
-          "GLOBAL: all trusted projects; independent local authority, not a spawn grant.",
-          `Write path: ${draft.path}`,
-        ],
-        (draft.value.projectRoleCeilings ?? []) as string[],
-        [...bundledNames, ...Object.keys(entries(draft.value))],
-        true,
-      );
-      if (value === "reset") delete draft.value.projectRoleCeilings;
-      else if (value !== undefined) draft.value.projectRoleCeilings = value;
-    } else if (action === "ceiling") {
+    else if (action === "ceilings") await ceilings(show, draft);
+    else if (action === "ceiling") {
       const value = await show({
         title: "Change continuing authority ceiling",
         lines: ["Authority only; no instruction/grant copying or automatic pruning."],
@@ -661,7 +603,7 @@ export async function runProfileStructuralTransaction(
           ...draft.catalog.projectRoleCeilings.map((value) => ({ value, label: value })),
         ],
       });
-      if (value && value !== "back") editRole(draft, name).ceiling = value;
+      if (value && value !== "back") editProfile(draft.value, name).ceiling = value;
     }
   };
   await change();
@@ -671,8 +613,8 @@ export async function runProfileStructuralTransaction(
       const nextTargets = (draft.value.projectSpawnTargets ?? {}) as Record<string, string>;
       const repair =
         action === "registrations"
-          ? [...bundledNames, ...Object.keys(entries(draft.value))].flatMap((role) =>
-              ((rawRole(draft.value, role).spawn ?? []) as string[])
+          ? [...bundledNames, ...Object.keys(customProfiles(draft.value))].flatMap((role) =>
+              ((rawProfile(draft.value, role).spawn ?? []) as string[])
                 .filter(
                   (target) =>
                     Object.hasOwn(priorTargets, target) &&
@@ -719,9 +661,9 @@ export async function runProfileStructuralTransaction(
         deletionUndo = undefined;
       } else if (choice.startsWith("repair:")) {
         const [role, target] = choice.slice(7).split(":");
-        editRole(draft, role).spawn = ((rawRole(draft.value, role).spawn ?? []) as string[]).filter(
-          (item) => item !== target,
-        );
+        editProfile(draft.value, role).spawn = (
+          (rawProfile(draft.value, role).spawn ?? []) as string[]
+        ).filter((item) => item !== target);
       } else if (choice === "review") {
         const candidate = await draft.validate();
         if ((await show(profileSaveReview(draft, candidate))) === "save") {
@@ -736,7 +678,7 @@ export async function runProfileStructuralTransaction(
       let choice: string | undefined;
       do {
         choice = await show({
-          ...errorView(error, !uncertain),
+          ...errorView(error),
           choices: [
             ...(!uncertain
               ? [{ value: "keep", label: "Keep correcting structural transaction" }]
@@ -769,19 +711,15 @@ export async function runProfileEditor(
           keys,
           () => tui.requestRender(),
           done,
-          () => Math.max(1, Math.floor(tui.terminal.rows * 0.9)),
+          () => profileRows(tui),
         ),
-      {
-        overlay: true,
-        overlayOptions: { width: "90%", maxHeight: "90%", anchor: "center" },
-        blocked: { kind: "question", message: view.title },
-      },
+      profileOverlay(view.title),
     );
   let catalog: ProfileCatalog;
   try {
     catalog = (await ProfileConfigDraft.open("global", options)).catalog;
   } catch (error) {
-    await show(errorView(error, false));
+    await show(errorView(error));
     return;
   }
   let name: string | undefined;
@@ -807,7 +745,7 @@ export async function runProfileEditor(
               keys,
               () => tui.requestRender(),
               () => done(undefined),
-              () => Math.max(1, Math.floor(tui.terminal.rows * 0.9)),
+              () => profileRows(tui),
               {
                 edit: done,
                 catalog,
@@ -815,11 +753,7 @@ export async function runProfileEditor(
                 availableSkills: options.availableSkills?.(),
               },
             ),
-          {
-            overlay: true,
-            overlayOptions: { width: "90%", maxHeight: "90%", anchor: "center" },
-            blocked: { kind: "question", message: "Inspect profiles or explicitly edit" },
-          },
+          profileOverlay("Inspect profiles or explicitly edit"),
         );
         if (!name) return;
       }
@@ -858,37 +792,30 @@ export async function runProfileEditor(
           queueOptions,
         );
       } catch (error) {
-        await show(errorView(error, false));
+        await show(errorView(error));
         continue;
       }
     }
     let dispose: (() => void) | undefined;
-    const result = await ctx.ui.custom<InspectorExit>(
-      (tui, theme, keys, done) => {
-        const screen = createEditableProfileInspector(
-          controller!,
-          {
-            modelCatalog: options.modelCatalog,
-            availableSkills: options.availableSkills?.(),
-            isProjectTrusted: options.isProjectTrusted,
-            initialRole: name,
-          },
-          tui,
-          theme,
-          keys,
-          () => tui.requestRender(),
-          done,
-          () => Math.max(1, Math.floor(tui.terminal.rows * 0.9)),
-        );
-        dispose = screen.dispose;
-        return screen;
-      },
-      {
-        overlay: true,
-        overlayOptions: { width: "90%", maxHeight: "90%", anchor: "center" },
-        blocked: { kind: "question", message: "Profile Inspector · item-change autosave" },
-      },
-    );
+    const result = await ctx.ui.custom<InspectorExit>((tui, theme, keys, done) => {
+      const screen = createEditableProfileInspector(
+        controller!,
+        {
+          modelCatalog: options.modelCatalog,
+          availableSkills: options.availableSkills?.(),
+          isProjectTrusted: options.isProjectTrusted,
+          initialRole: name,
+        },
+        tui,
+        theme,
+        keys,
+        () => tui.requestRender(),
+        done,
+        () => profileRows(tui),
+      );
+      dispose = screen.dispose;
+      return screen;
+    }, profileOverlay("Profile Inspector · item-change autosave"));
     dispose?.();
     await controller.settled();
     if (!result) return;
@@ -908,7 +835,7 @@ export async function runProfileEditor(
         result.action,
       );
     } catch (error) {
-      await show(errorView(error, false));
+      await show(errorView(error));
     }
     await controller.reload();
   }

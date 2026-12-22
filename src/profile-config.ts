@@ -14,7 +14,9 @@ import {
 } from "./profiles.ts";
 import { narrowLimits, validatePolicy } from "./scheduling.ts";
 
-const bundledNames = new Set(bundledProfiles().map((profile) => profile.name));
+export const bundledNames: ReadonlySet<string> = new Set(
+  bundledProfiles().map((profile) => profile.name),
+);
 
 export type ProfileDestination = "global" | "project";
 type FileSnapshot = {
@@ -132,8 +134,22 @@ function parse(file: FileSnapshot): Record<string, unknown> {
     throw new Error(`Invalid delegation config ${file.path}; repair externally: ${String(error)}`);
   }
 }
-function custom(layer: Record<string, unknown>): Record<string, unknown> {
+export function customProfiles(layer: Record<string, unknown>): Record<string, unknown> {
   return (layer.customProfiles ?? {}) as Record<string, unknown>;
+}
+/** One layer's own declaration of a profile, separate from the resolved profile. */
+export function rawProfile(layer: Record<string, unknown>, name: string): Record<string, unknown> {
+  return ((bundledNames.has(name) ? layer : customProfiles(layer))[name] ?? {}) as Record<
+    string,
+    unknown
+  >;
+}
+/** Like `rawProfile`, creating the declaration in this layer when it is missing. */
+export function editProfile(layer: Record<string, unknown>, name: string): Record<string, unknown> {
+  const entries = bundledNames.has(name)
+    ? layer
+    : ((layer.customProfiles ??= {}) as Record<string, unknown>);
+  return (entries[name] ??= {}) as Record<string, unknown>;
 }
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -169,7 +185,7 @@ export function profileDeletionBlockers(
     }
     for (const [role, value] of [
       ...Object.entries(layer).filter(([key]) => bundledNames.has(key)),
-      ...Object.entries(custom(layer)),
+      ...Object.entries(customProfiles(layer)),
     ]) {
       const input = record(value);
       if (Array.isArray(input.spawn) && input.spawn.includes(name))
@@ -178,7 +194,7 @@ export function profileDeletionBlockers(
         add(`${path}:${role}.ceiling`, "Local definition still uses this ceiling");
     }
   }
-  if (Object.hasOwn(custom(catalog.project), name))
+  if (Object.hasOwn(customProfiles(catalog.project), name))
     add(
       `${catalog.projectPath}:customProfiles.${name}`,
       "Project entry still overrides or defines this role; reset it explicitly first",
@@ -279,28 +295,28 @@ export class ProfileConfigDraft {
   /** Stages definition removal only. A project override is reset separately, never deleted as a role. */
   deleteCustomRole(name: string): void {
     validateCustomRoleName(name);
-    const entry = custom(this.value)[name];
+    const entry = customProfiles(this.value)[name];
     if (!entry || (this.destination === "project" && !Object.hasOwn(record(entry), "ceiling")))
       throw new Error("Not a custom definition in this destination; reset an override separately");
-    delete custom(this.value)[name];
+    delete customProfiles(this.value)[name];
   }
   resetOverride(name: string): void {
     if (bundledNames.has(name)) delete this.value[name];
     else if (
       this.destination === "project" &&
-      Object.hasOwn(custom(this.baseline.global), name) &&
-      !Object.hasOwn(record(custom(this.value)[name]), "ceiling")
+      Object.hasOwn(customProfiles(this.baseline.global), name) &&
+      !Object.hasOwn(record(customProfiles(this.value)[name]), "ceiling")
     )
-      delete custom(this.value)[name];
+      delete customProfiles(this.value)[name];
     else throw new Error("Reset removes an override, not an independent custom definition");
   }
   deletionBlockers(value = this.value): ProfileDeletionBlocker[] {
     const layers = this.layers(value);
-    const old = custom(this.baseline[this.destination]);
+    const old = customProfiles(this.baseline[this.destination]);
     return Object.keys(old)
       .filter(
         (name) =>
-          !Object.hasOwn(custom(value), name) &&
+          !Object.hasOwn(customProfiles(value), name) &&
           (this.destination === "global" || Object.hasOwn(record(old[name]), "ceiling")),
       )
       .flatMap((name) => profileDeletionBlockers(name, layers, this.options.coordinator));

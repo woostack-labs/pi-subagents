@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { stripVTControlCharacters as stripAnsi } from "node:util";
 import { visibleWidth, oklchColor, styleText, backgroundAnsi } from "@earendil-works/pi-tui";
 import { profileOverview, profileOverviewValue } from "../src/profile-overview.ts";
-import { createProfileViewer, resolvedProfiles } from "../src/profile-viewer.ts";
-import { bundledProfiles } from "../src/profiles.ts";
+import { createProfileViewer } from "../src/profile-viewer.ts";
+import { bundledProfiles, resolvedProfiles } from "../src/profiles.ts";
 import extension from "../src/pi-extended-subagents.ts";
 import {
   loadSkills,

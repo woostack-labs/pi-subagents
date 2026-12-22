@@ -1,4 +1,3 @@
-import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import {
   Input,
   matchesKey,
@@ -7,16 +6,18 @@ import {
   wrapTextWithAnsi,
   type Component,
   type Focusable,
-  type KeybindingsManager,
 } from "@earendil-works/pi-tui";
 import {
+  clamp,
   profileCell,
   profileEffortLabel,
   profileKeyText,
   profileModelIdentity,
   profilePrice,
   profileRowPaint,
+  profileScroll,
   profileTokenCount,
+  type ProfileKeys,
   type ProfilePanelTheme,
 } from "./profile-presentation.ts";
 import { safe } from "./thread.ts";
@@ -44,7 +45,7 @@ export function createProfileModelPicker(
   source: ProfileModelSource | undefined,
   options: ProfileModelPickOptions,
   theme: ProfilePanelTheme,
-  keys: Pick<KeybindingsManager, "matches" | "getKeys">,
+  keys: ProfileKeys,
   requestRender: () => void,
   done: (selection: ModelSelection | undefined) => void,
   availableRows: () => number,
@@ -131,7 +132,7 @@ export function createProfileModelPicker(
           .slice(0, height)
           .map(paint);
       const { list, split } = rows();
-      selected = Math.max(0, Math.min(selected, list.length - 1));
+      selected = clamp(selected, list.length - 1);
       const entry = list[selected];
       if (!entry) effort = undefined;
       const target = entry && effort && { provider: entry.provider, id: entry.id, effort };
@@ -390,21 +391,13 @@ export function createProfileModelPicker(
         details = !details;
         detailOffset = 0;
       } else if (details) {
-        const up = data === "k" || keys.matches(data, "tui.select.up");
-        const down = data === "j" || keys.matches(data, "tui.select.down");
-        const pageUp = keys.matches(data, "tui.select.pageUp");
-        const pageDown = keys.matches(data, "tui.select.pageDown");
-        if (matchesKey(data, "home")) detailOffset = 0;
-        else if (matchesKey(data, "end")) detailOffset = detailMaximum;
-        else if (up || down || pageUp || pageDown)
-          detailOffset = Math.max(
-            0,
-            Math.min(
-              detailMaximum,
-              detailOffset + (up ? -1 : down ? 1 : pageUp ? -detailViewport : detailViewport),
-            ),
-          );
-        else return; // Metadata browsing must never activate the hidden selection action.
+        const next = keys.matches(data, "tui.select.up")
+          ? clamp(detailOffset - 1, detailMaximum)
+          : keys.matches(data, "tui.select.down")
+            ? clamp(detailOffset + 1, detailMaximum)
+            : profileScroll(data, keys, detailOffset, detailMaximum, detailViewport);
+        if (next === undefined) return; // Metadata browsing must never activate the hidden selection action.
+        detailOffset = next;
       } else if (matchesKey(data, "ctrl+r")) {
         refresh();
         if (!providers().includes(provider)) provider = "";
@@ -416,9 +409,8 @@ export function createProfileModelPicker(
         const efforts = rows().list[selected]?.efforts ?? [];
         const index = efforts.findIndex((item) => item.effort === effort);
         effort =
-          efforts[
-            Math.max(0, Math.min(efforts.length - 1, index + (matchesKey(data, "left") ? -1 : 1)))
-          ]?.effort ?? effort;
+          efforts[clamp(index + (matchesKey(data, "left") ? -1 : 1), efforts.length - 1)]?.effort ??
+          effort;
         notice = "";
       } else if (effort && keys.matches(data, "tui.select.confirm")) {
         const target = selection();
@@ -447,12 +439,9 @@ export function createProfileModelPicker(
             tabs[(Math.max(0, tabs.indexOf(provider)) + delta + tabs.length) % tabs.length];
           selected = 0;
         } else if (keys.matches(data, "tui.select.up") || keys.matches(data, "tui.select.down"))
-          selected = Math.max(
-            0,
-            Math.min(
-              rows().list.length - 1,
-              selected + (keys.matches(data, "tui.select.up") ? -1 : 1),
-            ),
+          selected = clamp(
+            selected + (keys.matches(data, "tui.select.up") ? -1 : 1),
+            rows().list.length - 1,
           );
         else if (keys.matches(data, "tui.select.confirm")) {
           const entry = rows().list[selected];
@@ -471,28 +460,4 @@ export function createProfileModelPicker(
     },
   };
   return component;
-}
-
-export function pickProfileModel(
-  ctx: Pick<ExtensionCommandContext, "ui">,
-  source: ProfileModelSource | undefined,
-  options: ProfileModelPickOptions,
-): Promise<ModelSelection | undefined> {
-  return ctx.ui.custom<ModelSelection | undefined>(
-    (tui, theme, keys, done) =>
-      createProfileModelPicker(
-        source,
-        options,
-        theme,
-        keys,
-        () => tui.requestRender(),
-        done,
-        () => Math.max(1, Math.floor(tui.terminal.rows * 0.9)),
-      ),
-    {
-      overlay: true,
-      overlayOptions: { width: "90%", maxHeight: "90%", anchor: "center" },
-      blocked: { kind: "question", message: options.title },
-    },
-  );
 }

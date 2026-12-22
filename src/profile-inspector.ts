@@ -7,7 +7,6 @@ import {
   wrapTextWithAnsi,
   type Component,
   type Focusable,
-  type KeybindingsManager,
   type TUI,
 } from "@earendil-works/pi-tui";
 import {
@@ -23,7 +22,7 @@ import {
   type OrdinaryProfileField,
   type ProfileIntent,
 } from "./profile-autosave.ts";
-import { type ModelSelection } from "./model-policy.ts";
+import { sameSelection, type ModelSelection } from "./model-policy.ts";
 import {
   profileModelLabel,
   profileModelReason,
@@ -32,20 +31,26 @@ import {
 } from "./profile-model-catalog.ts";
 import { createProfileModelPicker } from "./profile-model-picker.ts";
 import {
+  clamp,
   profileCell as cell,
   profileChainRow,
   profileEffortLabel,
+  profileColumns,
   profileKeyText,
   profileRowPaint,
+  profileScroll,
+  profileSelectTheme,
   profileSettingLines,
+  type ProfileKeys,
   type ProfilePanelTheme,
 } from "./profile-presentation.ts";
+import { bundledNames, customProfiles, rawProfile } from "./profile-config.ts";
 import {
+  isEmptyGrant,
   profileOverview,
   profileOverviewValue,
   profileSettingLabels,
   profileSettingHelp,
-  profileRawRole as rawRole,
   profileSettingFields,
   type ProfileSetting,
 } from "./profile-overview.ts";
@@ -85,7 +90,6 @@ type Row = {
   /** Read-only detail owned by the preceding action; rendered indented beneath it. */
   detail?: boolean;
 };
-const bundled = new Set(bundledProfiles().map((p) => p.name));
 const exact = (target: ModelSelection) =>
   JSON.stringify([target.provider, target.id, target.effort]);
 function leftTruncate(text: string, width: number): string {
@@ -114,7 +118,7 @@ export function createEditableProfileInspector(
   },
   tui: TUI,
   theme: ProfilePanelTheme,
-  keys: Pick<KeybindingsManager, "matches" | "getKeys">,
+  keys: ProfileKeys,
   requestRender: () => void,
   done: (result: InspectorExit) => void,
   availableRows: () => number,
@@ -137,6 +141,8 @@ export function createEditableProfileInspector(
   let panelReturn = "description";
   /** A previewed chain-row effort: memory only, discarded by any key other than ←/→ or its save. */
   let staged: { id: string; profile: string; effort: ModelSelection["effort"] } | undefined;
+  const stagedEffort = (id: string) =>
+    staged?.id === id && staged.profile === name ? staged.effort : undefined;
   const back = () => {
     if (listField) {
       const field = listField;
@@ -272,7 +278,7 @@ export function createEditableProfileInspector(
     if (value && (editing.field === "skills" || editing.field === "leafTools")) {
       const current = catalog();
       const profile = selected();
-      const values = (rawRole(current, destination, editing.profile)[editing.field] ??
+      const values = (rawProfile(current[destination], editing.profile)[editing.field] ??
         profile?.[editing.field] ??
         []) as readonly string[];
       textError =
@@ -323,18 +329,12 @@ export function createEditableProfileInspector(
     const original =
       field === "skills" || field === "leafTools"
         ? ""
-        : String(rawRole(catalog(), destination, name)[field] ?? current?.[field] ?? "");
+        : String(rawProfile(catalog()[destination], name)[field] ?? current?.[field] ?? "");
     const input =
       field === "prompt"
         ? new Editor(tui, {
             borderColor: (s) => theme.fg("border", s),
-            selectList: {
-              selectedPrefix: (s) => theme.fg("accent", s),
-              selectedText: (s) => theme.fg("accent", s),
-              description: (s) => theme.fg("muted", s),
-              scrollInfo: (s) => theme.fg("muted", s),
-              noMatch: (s) => theme.fg("warning", s),
-            },
+            selectList: profileSelectTheme(theme),
           })
         : new Input({ prompt: `${field}: ` });
     if (input instanceof Input) input.setValue(safe(original));
@@ -359,7 +359,7 @@ export function createEditableProfileInspector(
     const origin = identity();
     const compound = ["add", "switch-from-prewalk", "replace-target"].includes(action);
     const position = target
-      ? (profile.fallback ?? []).findIndex((t) => exact(t) === exact(target))
+      ? (profile.fallback ?? []).findIndex((t) => sameSelection(t, target))
       : -1;
     const grantsFull = (profile.models?.length ?? 0) >= 64;
     child = createProfileModelPicker(
@@ -466,8 +466,8 @@ export function createEditableProfileInspector(
           option.effort === target.effort ||
           (!profileModelReason(metadata(), option) &&
             // Another chain entry already routes this exact model/effort.
-            !profile.fallback?.some((item) => exact(item) === exact(option)) &&
-            (grants.length < 64 || grants.some((grant) => exact(grant) === exact(option)))),
+            !profile.fallback?.some((item) => sameSelection(item, option)) &&
+            (grants.length < 64 || grants.some((grant) => sameSelection(grant, option)))),
       )
       .map(({ effort }) => effort);
   };
@@ -532,7 +532,7 @@ export function createEditableProfileInspector(
             ? left
               ? choices.length - 1
               : 0
-            : Math.max(0, Math.min(choices.length - 1, from + (left ? -1 : 1)))
+            : clamp(from + (left ? -1 : 1), choices.length - 1)
         ];
       notice = choices.some((item) => item !== target.effort)
         ? ""
@@ -631,81 +631,61 @@ export function createEditableProfileInspector(
     const profile = selected();
     if (!profile)
       return [{ id: "empty", text: "Profile no longer exists; browse another profile." }];
-    const raw = rawRole(current, destination, name);
+    const raw = rawProfile(current[destination], name);
     const disables = `Disables fallback → ${profile.model ? compactModelLabel(profile.model) : "selected parent model"}; current permissions may deny dispatch.`;
-    const own = !bundled.has(name) && (destination === "global" || Object.hasOwn(raw, "ceiling"));
+    const own =
+      !bundledNames.has(name) && (destination === "global" || Object.hasOwn(raw, "ceiling"));
     const result: Row[] = [];
     const info = (text: string, id = `info:${result.length}`) => result.push({ id, text });
     const detail = (text: string, id = `info:${result.length}`) =>
       result.push({ id, text, detail: true });
     const heading = (text: string, id: string) => result.push({ id, text, heading: true });
+    /** `always` rows stay usable while editing is paused or read-only. */
     const action = (
       id: string,
       text: string,
       run: () => void,
-      reason?: string,
-      recovery = false,
-    ) => {
-      let warning: string | undefined;
-      if (id.startsWith("reset:") || id === "reset-list" || id === "reset-chain") {
-        const field =
-          id === "reset-list" ? listField! : id === "reset-chain" ? "fallback" : id.slice(6);
-        try {
-          const inherited = structuredClone(current);
-          delete rawRole(inherited, destination, name)[field];
-          const resolved = resolveProfileCatalog(
-            inherited.global,
-            destination === "project" ? inherited.project : {},
-            options.availableSkills ?? [],
-          ).profiles.find((p) => p.name === name);
-          const value = resolved?.[field as keyof Profile];
-          const inheritedValue =
-            field === "description" || field === "prompt"
-              ? `${destination === "global" ? "bundled" : "operator / bundled"} ${field} (full text in Advanced source details)`
-              : Array.isArray(value)
-                ? `${value.length} inherited ${field === "fallback" ? "ordered targets" : "ceiling entries"}${field === "fallback" && value[0] ? `; primary ${compactModelLabel(value[0] as ModelSelection)}` : ""}`
-                : format(value);
-          warning = `Reset removes this layer's ${field}; inherits ${inheritedValue}. Other fields are unchanged.${field === "fallback" ? " Unchained routes use the default / parent model; admission may deny dispatch." : ""}`;
-        } catch (error) {
-          warning = `Reset inheritance is currently invalid: ${String(error)}`;
-        }
-      } else if (id === "add-chain") {
-        warning =
-          destination === "global"
-            ? "Global affects other workspaces. Add and grant permits explicit overrides too, not only fallback; route + required grant save atomically."
-            : "Project can only retain/remove the authorized ordered subsequence. Change destination explicitly for Global controls.";
-      } else if (id === "disable-chain") warning = `Keeps exact model grants. ${disables}`;
-      // Default to navigation: draft Resume/decision controls must never imply a save.
-      let outcome = "Open";
-      if (id.startsWith("reset:") || ["reset-list", "reset-chain"].includes(id))
-        outcome = "Reset and save";
-      else if (id.startsWith("grant:")) outcome = "Revoke grant and save";
-      else if (id === "disable-chain") outcome = "Disable chain and save";
-      else if (id === "empty-list") outcome = "Deny all and save";
-      else if (["description", "prompt", "add-exact"].includes(id)) outcome = "Edit text";
-      else if (
-        ["create", "delete", "ceiling", "ceilings", "registrations", "reset-override"].includes(id)
-      )
-        outcome = "Open structural review";
-      else if (id === "retry") outcome = "Retry saves";
-      else if (id === "revert") outcome = "Discard unsaved changes";
-      else if (id === "reload") outcome = "Reload allowed layers";
-      else if (id === "close") outcome = "Finish saves and close";
-      else if (id === "back-list" || id === "back-panel") outcome = "Back";
+      { always, ...row }: Partial<Row> & { always?: boolean } = {},
+    ) =>
       result.push({
         id,
         text,
         run,
-        warning,
-        outcome,
-        reason:
-          reason ??
-          (!recovery && !mutable()
-            ? controller.status === "finishing"
-              ? "Finishing saves"
-              : "Read-only"
-            : undefined),
+        // Default to navigation: draft Resume/decision controls must never imply a save.
+        outcome: "Open",
+        ...row,
+        reason: row.reason ?? (always ? undefined : readOnly()),
       });
+    /** A row that removes this layer's declaration, disclosing what is inherited instead. */
+    const resetAction = (id: string, text: string, field: string, run: () => void) => {
+      let warning: string;
+      try {
+        const inherited = structuredClone(current);
+        delete rawProfile(inherited[destination], name)[field];
+        const resolved = resolveProfileCatalog(
+          inherited.global,
+          destination === "project" ? inherited.project : {},
+          options.availableSkills ?? [],
+        ).profiles.find((p) => p.name === name);
+        const value = resolved?.[field as keyof Profile];
+        const inheritedValue =
+          field === "description" || field === "prompt"
+            ? `${destination === "global" ? "bundled" : "operator / bundled"} ${field} (full text in Advanced source details)`
+            : Array.isArray(value)
+              ? `${value.length} inherited ${field === "fallback" ? "ordered targets" : "ceiling entries"}${field === "fallback" && value[0] ? `; primary ${compactModelLabel(value[0] as ModelSelection)}` : ""}`
+              : format(value);
+        warning = `Reset removes this layer's ${field}; inherits ${inheritedValue}. Other fields are unchanged.${field === "fallback" ? " Unchained routes use the default / parent model; admission may deny dispatch." : ""}`;
+      } catch (error) {
+        warning = `Reset inheritance is currently invalid: ${String(error)}`;
+      }
+      action(id, text, run, {
+        warning,
+        outcome: "Reset and save",
+        reason: Object.hasOwn(raw, field) ? undefined : "Already inherited",
+      });
+    };
+    const toggleDiagnostic = () => {
+      diagnostic = !diagnostic;
     };
     const fieldState = (field: string) => {
       const pending = controller.pending;
@@ -730,18 +710,14 @@ export function createEditableProfileInspector(
         key,
         `${draft ? "Resume" : "Edit"} ${key === "prompt" ? "instructions (prompt)" : "description"}${draft ? " · unsaved draft" : ""}${fieldState(key) ? ` · ${fieldState(key)}` : ""} · ${Object.hasOwn(raw, key) ? "override" : "inherited"}`,
         () => editText(key),
-        undefined,
-        Boolean(draft), // Retained text stays readable/editable while paused; commit rechecks.
+        // Retained text stays readable/editable while paused; commit rechecks.
+        { always: Boolean(draft), outcome: "Edit text" },
       );
       detail(String(raw[key] ?? profile[key]) || "(empty)");
       if (!own) {
         const origin = identity();
-        action(
-          `reset:${key}`,
-          `Reset ${key} to inherited`,
-          () =>
-            replace(key, `Reset ${key}`, () => send({ ...origin, field: key, action: "reset" })),
-          Object.hasOwn(raw, key) ? undefined : "Already inherited",
+        resetAction(`reset:${key}`, `Reset ${key} to inherited`, key, () =>
+          replace(key, `Reset ${key}`, () => send({ ...origin, field: key, action: "reset" })),
         );
       }
     };
@@ -767,8 +743,7 @@ export function createEditableProfileInspector(
           "reload",
           `Reload · abandon ${controller.pending.length} unsaved changes${drafts.size ? ` + ${drafts.size} drafts` : ""}`,
           reload,
-          undefined,
-          true,
+          { always: true, outcome: "Reload allowed layers" },
         );
       else {
         action(
@@ -778,8 +753,7 @@ export function createEditableProfileInspector(
             notice = "";
             controller.retry();
           },
-          undefined,
-          true,
+          { always: true, outcome: "Retry saves" },
         );
         action(
           "revert",
@@ -787,18 +761,14 @@ export function createEditableProfileInspector(
           () => {
             notice = `Discarded ${controller.revert()} unsaved changes; prior verified saves kept`;
           },
-          undefined,
-          true,
+          { always: true, outcome: "Discard unsaved changes" },
         );
       }
       action(
         "facts",
         diagnostic ? "Hide observed disk facts" : "Show observed disk facts",
-        () => {
-          diagnostic = !diagnostic;
-        },
-        undefined,
-        true,
+        toggleDiagnostic,
+        { always: true },
       );
       if (diagnostic)
         for (const [layer, observation] of Object.entries(failure.error.observed ?? {}))
@@ -810,7 +780,10 @@ export function createEditableProfileInspector(
     if (controller.reloadError) {
       heading("Read-only · reopening failed; close is available", "reopen-error");
       info(String(controller.reloadError));
-      action("reload", "Reload current allowed layers", reload, undefined, true);
+      action("reload", "Reload current allowed layers", reload, {
+        always: true,
+        outcome: "Reload allowed layers",
+      });
     }
     if (notice) info(notice, "notice");
     if (drafts.size) {
@@ -820,8 +793,7 @@ export function createEditableProfileInspector(
           `resume:${draftKey(draft.profile, draft.field)}`,
           `Resume ${ownerOf(draft)} draft`,
           () => resume(draft),
-          undefined,
-          true,
+          { always: true },
         );
     }
     if (destination === "global" && current.provenance[name]?.source === "project")
@@ -833,7 +805,10 @@ export function createEditableProfileInspector(
         `${listField === "models" ? "Exact model grants (models)" : listField === "spawn" ? "Spawn targets" : listField === "coordination" ? "Coordination" : profileSettingLabels[listField]}${fieldState(listField) ? ` · ${fieldState(listField)}` : ""}`,
         "list",
       );
-      action("back-list", "Back to overview / previous setting", back, undefined, true);
+      action("back-list", "Back to overview / previous setting", back, {
+        always: true,
+        outcome: "Back",
+      });
       info(
         listField === "leafTools"
           ? "Trusted reviewed leaf code, not a sandbox or forwarding grant."
@@ -843,35 +818,35 @@ export function createEditableProfileInspector(
       );
       info(
         Object.hasOwn(raw, listField)
-          ? `Selected layer: ${Array.isArray(raw[listField]) && (raw[listField] as unknown[]).length === 0 ? "explicit empty grant; denies all" : "explicit override"}. Reset removes only this layer's declaration.`
+          ? `Selected layer: ${isEmptyGrant(raw[listField]) ? "explicit empty grant; denies all" : "explicit override"}. Reset removes only this layer's declaration.`
           : "Selected layer: inherited. An explicit empty grant denies all; reset inherits again.",
       );
       if (listField === "models") {
         const grants = profile.models ?? [];
-        action(
-          "grant",
-          "Grant exact model / effort",
-          () => pick("models", "grant"),
-          grants.length >= 64
-            ? "Maximum 64 grants"
-            : destination === "project"
-              ? "Project cannot mint grants; change destination to Global"
-              : undefined,
-        );
+        action("grant", "Grant exact model / effort", () => pick("models", "grant"), {
+          reason:
+            grants.length >= 64
+              ? "Maximum 64 grants"
+              : destination === "project"
+                ? "Project cannot mint grants; change destination to Global"
+                : undefined,
+        });
         for (const [index, target] of grants.entries()) {
           const id = `grant:${exact(target)}`;
-          const removalReason = profileGrantRemovalReason(profile, target);
+          const reason = profileGrantRemovalReason(profile, target);
+          const label = `Remove grant: ${index + 1}`;
           action(
             id,
-            `Remove grant: ${index + 1} · ${compactModelLabel(target)}`,
+            label,
             () => send({ ...identity(), field: "models", action: "revoke", target }),
-            removalReason,
+            {
+              label,
+              value: `${compactModelLabel(target)}${reason ? ` [disabled: ${reason}]` : ""}`,
+              help: "Revoke only this exact grant and save. j/k scroll full target and warning; routing-required grants stay disabled.",
+              outcome: "Revoke grant and save",
+              reason,
+            },
           );
-          Object.assign(result.at(-1)!, {
-            label: `Remove grant: ${index + 1}`,
-            value: `${compactModelLabel(target)}${removalReason ? ` [disabled: ${removalReason}]` : ""}`,
-            help: "Revoke only this exact grant and save. j/k scroll full target and warning; routing-required grants stay disabled.",
-          });
           if (activeId === id) {
             detail(`Exact target: ${target.provider}/${target.id} · ${target.effort}`);
             const reason = profileModelReason(metadata(), target);
@@ -898,8 +873,8 @@ export function createEditableProfileInspector(
               : listField === "spawn"
                 ? destination === "global"
                   ? [
-                      ...bundled,
-                      ...Object.keys((current.global.customProfiles ?? {}) as object),
+                      ...bundledNames,
+                      ...Object.keys(customProfiles(current.global)),
                       ...Object.keys(current.projectSpawnTargets),
                     ]
                   : (authority?.spawn ?? [])
@@ -916,8 +891,8 @@ export function createEditableProfileInspector(
                 action: "toggle",
                 item,
               }),
+            { membership: true, outcome: "Toggle and save" },
           );
-          Object.assign(result.at(-1)!, { membership: true, outcome: "Toggle and save" });
         }
         if (listField === "skills" || listField === "leafTools") {
           const draft = draftOf(listField);
@@ -927,10 +902,14 @@ export function createEditableProfileInspector(
               ? `Resume unsaved exact entry draft: ${textOf(draft)}`
               : `Add exact ${listField === "skills" ? "absolute skill path" : "reviewed leaf name"}`,
             () => editText(listField as "skills" | "leafTools"),
-            destination === "project"
-              ? "Project may only retain authorized grants; edit Global"
-              : undefined,
-            Boolean(draft),
+            {
+              always: Boolean(draft),
+              outcome: "Edit text",
+              reason:
+                destination === "project"
+                  ? "Project may only retain authorized grants; edit Global"
+                  : undefined,
+            },
           );
         }
       }
@@ -939,19 +918,20 @@ export function createEditableProfileInspector(
         "empty-list",
         `Explicit empty grant [] · ${listField}`,
         () => replace(listField!, "Clear list", () => send({ ...listOrigin, action: "clear" })),
-        listField === "models" &&
-          (profile.models ?? []).some((target) => profileGrantRemovalReason(profile, target))
-          ? "Current chain/default/prewalk still requires grants; adjust routing first"
-          : Array.isArray(raw[listField]) && (raw[listField] as unknown[]).length === 0
-            ? "Already explicitly empty"
-            : undefined,
+        {
+          outcome: "Deny all and save",
+          reason:
+            listField === "models" &&
+            (profile.models ?? []).some((target) => profileGrantRemovalReason(profile, target))
+              ? "Current chain/default/prewalk still requires grants; adjust routing first"
+              : isEmptyGrant(raw[listField])
+                ? "Already explicitly empty"
+                : undefined,
+        },
       );
       if (!own || listField === "models" || listField === "leafTools")
-        action(
-          "reset-list",
-          `Reset ${listField} to inherited`,
-          () => replace(listField!, "Reset list", () => send({ ...listOrigin, action: "reset" })),
-          Object.hasOwn(raw, listField) ? undefined : "Already inherited",
+        resetAction("reset-list", `Reset ${listField} to inherited`, listField, () =>
+          replace(listField!, "Reset list", () => send({ ...listOrigin, action: "reset" })),
         );
     } else if (!panel) {
       for (const item of profileOverview(
@@ -977,7 +957,7 @@ export function createEditableProfileInspector(
           label: profileSettingLabels[key],
           value: `${profileOverviewValue(theme, item)}${state ? ` · ${state}` : ""}`,
           styled: true,
-          metadata: `${fields.some((f) => Array.isArray(raw[f]) && (raw[f] as unknown[]).length === 0) ? "explicit empty · " : ""}${inheritance}`,
+          metadata: `${fields.some((f) => isEmptyGrant(raw[f])) ? "explicit empty · " : ""}${inheritance}`,
           help: profileSettingHelp[key],
           preview: key === "description" || key === "prompt",
           outcome: "Open setting",
@@ -1002,7 +982,7 @@ export function createEditableProfileInspector(
         });
       }
     } else {
-      action("back-panel", "Back to overview", back, undefined, true);
+      action("back-panel", "Back to overview", back, { always: true, outcome: "Back" });
       if (panel === "description" || panel === "prompt") {
         heading(profileSettingLabels[panel], "instructions");
         field(panel);
@@ -1047,24 +1027,32 @@ export function createEditableProfileInspector(
           "add-chain",
           profile.prewalk ? "+ Switch from prewalk and add…" : "+ Add fallback…",
           () => pick("fallback", profile.prewalk ? "switch-from-prewalk" : "add"),
-          destination === "project"
-            ? "Change destination to Global; inherited prewalk cannot be bypassed"
-            : chain.length >= 64
-              ? "Maximum 64 chain targets"
-              : undefined,
+          {
+            warning:
+              destination === "global"
+                ? "Global affects other workspaces. Add and grant permits explicit overrides too, not only fallback; route + required grant save atomically."
+                : "Project can only retain/remove the authorized ordered subsequence. Change destination explicitly for Global controls.",
+            reason:
+              destination === "project"
+                ? "Change destination to Global; inherited prewalk cannot be bypassed"
+                : chain.length >= 64
+                  ? "Maximum 64 chain targets"
+                  : undefined,
+          },
         );
         result.push({ id: "chain-divider", text: "", divider: true });
         action(
           "disable-chain",
           "Disable chain → unchained model / parent route (may be denied)",
           () => send({ ...identity(), field: "fallback", action: "disable" }),
-          !chain.length ? "Already unchained" : undefined,
+          {
+            warning: `Keeps exact model grants. ${disables}`,
+            outcome: "Disable chain and save",
+            reason: chain.length ? undefined : "Already unchained",
+          },
         );
-        action(
-          "reset-chain",
-          "Reset chain to inherited (not Disable)",
-          () => reset("fallback"),
-          Object.hasOwn(raw, "fallback") ? undefined : "Already inherited",
+        resetAction("reset-chain", "Reset chain to inherited (not Disable)", "fallback", () =>
+          reset("fallback"),
         );
       }
       if (panel === "delegation") {
@@ -1080,8 +1068,7 @@ export function createEditableProfileInspector(
               listField = field;
               activeId = "back-list";
             },
-            undefined,
-            true,
+            { always: true },
           );
       }
       if (panel === "advanced") {
@@ -1106,15 +1093,18 @@ export function createEditableProfileInspector(
                 field,
                 field === "prewalk" && profile.fallback ? "switch-from-fallback" : "select",
               ),
-            field === "prewalk" && destination === "project"
-              ? "Only inherited operator prewalk; change to Global"
-              : undefined,
+            {
+              reason:
+                field === "prewalk" && destination === "project"
+                  ? "Only inherited operator prewalk; change to Global"
+                  : undefined,
+            },
           );
-          action(
+          resetAction(
             `reset:${field}`,
             `Reset ${field} to inherited (no off sentinel)`,
+            field,
             () => reset(field),
-            Object.hasOwn(raw, field) ? undefined : "Already inherited",
           );
         }
         action(
@@ -1124,11 +1114,12 @@ export function createEditableProfileInspector(
             listField = "models";
             activeId = "grant";
           },
-          undefined,
-          true,
+          { always: true },
         );
         const structural = (actionName: StructuralAction, label: string) =>
-          action(actionName, label, () => navigate(actionName));
+          action(actionName, label, () => navigate(actionName), {
+            outcome: "Open structural review",
+          });
         structural("create", "Create / copy custom role · structural transaction");
         if (own) structural("delete", "Delete custom definition · confirmed transaction");
         else structural("reset-override", "Reset whole override · structural transaction");
@@ -1149,11 +1140,8 @@ export function createEditableProfileInspector(
         diagnostic
           ? "Hide raw / inherited / effective details"
           : "Inspect raw / inherited / effective details",
-        () => {
-          diagnostic = !diagnostic;
-        },
-        undefined,
-        true,
+        toggleDiagnostic,
+        { always: true },
       );
     if (diagnostic && panel === "advanced") {
       info(`Destination path: ${controller.path}`);
@@ -1173,20 +1161,17 @@ export function createEditableProfileInspector(
       );
       info(`Effective workspace: ${format(current.profiles.find((p) => p.name === name))}`);
     }
+    const leaving = { always: true, reason: failure && "Resolve recovery first" };
     action(
       "destination",
       "Change destination (Global / Project)",
       () => navigate("destination"),
-      controller.failure ? "Resolve recovery first" : undefined,
-      true,
+      leaving,
     );
-    action(
-      "close",
-      "Close · waits for pending saves",
-      () => navigate(),
-      controller.failure ? "Resolve recovery first" : undefined,
-      true,
-    );
+    action("close", "Close · waits for pending saves", () => navigate(), {
+      ...leaving,
+      outcome: "Finish saves and close",
+    });
     return result;
   };
   let renderWidth = 0;
@@ -1211,7 +1196,7 @@ export function createEditableProfileInspector(
       const glyph = (action: Parameters<typeof keys.getKeys>[0]) => profileKeyText(keys, action);
       const marker = panel === "route" && !listField && !decision ? "❯ " : "› ";
       const addsGrant = (effort: ModelSelection["effort"], target: ModelSelection) =>
-        !selected()?.models?.some((grant) => exact(grant) === exact({ ...target, effort }));
+        !selected()?.models?.some((grant) => sameSelection(grant, { ...target, effort }));
       const confirm = binding("tui.select.confirm");
       const cancel = binding("tui.select.cancel");
       const submit = binding("tui.input.submit");
@@ -1264,7 +1249,7 @@ export function createEditableProfileInspector(
           // Actions keep wrapped text under their label; details sit under their owning action.
           const indent = row.detail ? "    " : row.run ? "  " : "";
           const target = row.chain === undefined ? undefined : selected()?.fallback?.[row.chain];
-          const preview = staged?.id === row.id && staged.profile === name ? staged : undefined;
+          const preview = stagedEffort(row.id);
           const lines = target
             ? [
                 profileChainRow(theme, target, row.chain!, paneWidth, {
@@ -1272,7 +1257,7 @@ export function createEditableProfileInspector(
                   warning: warningOf(target),
                   right:
                     preview &&
-                    `${theme.style(`[${profileEffortLabel(preview.effort)}]`, { fg: "accent", bold: true })}${theme.fg("muted", " · unsaved")}${addsGrant(preview.effort, target) ? theme.fg("warning", " · adds grant") : ""}`,
+                    `${theme.style(`[${profileEffortLabel(preview)}]`, { fg: "accent", bold: true })}${theme.fg("muted", " · unsaved")}${addsGrant(preview, target) ? theme.fg("warning", " · adds grant") : ""}`,
                 }),
               ]
             : row.divider
@@ -1355,7 +1340,7 @@ export function createEditableProfileInspector(
           if (active.from < offset) offset = active.from;
           else if (active.from >= offset + viewport) offset = active.from;
         }
-        offset = Math.max(0, Math.min(maximum, offset));
+        offset = clamp(offset, maximum);
         for (const span of spans)
           if (span.from >= offset && span.from < offset + viewport && span.row.run)
             visible.add(span.row.id);
@@ -1366,10 +1351,7 @@ export function createEditableProfileInspector(
       const selectedRow = rows.find((r) => r.id === activeId);
       const chainTarget =
         selectedRow?.chain === undefined ? undefined : selected()?.fallback?.[selectedRow.chain];
-      const preview =
-        chainTarget && staged?.id === activeId && staged.profile === name
-          ? staged.effort
-          : undefined;
+      const preview = chainTarget && stagedEffort(activeId);
       const selectedHelp =
         (preview && chainTarget
           ? `Unsaved effort ${chainTarget.effort} → ${preview}${addsGrant(preview, chainTarget) ? " · adds exact grant (also permits explicit overrides)" : ""}; old grant kept · ${glyph("tui.select.confirm")} saves, ${glyph("tui.select.cancel")} discards`
@@ -1434,13 +1416,7 @@ export function createEditableProfileInspector(
             theme.fg("border", "─".repeat(inner)),
           ];
       const body = wide
-        ? Array.from(
-            { length: bodyHeight },
-            (_, i) =>
-              cell(roster[i] ?? "", railWidth) +
-              theme.fg("border", " │ ") +
-              cell(content[i] ?? "", paneWidth),
-          )
+        ? profileColumns(theme, bodyHeight, [roster, railWidth], [content, paneWidth])
         : [...roster, ...Array.from({ length: viewport + helpHeight }, (_, i) => content[i] ?? "")];
       const row = (text: string) => paint(`│ ${cell(text, inner)} │`);
       const label = `${
@@ -1548,10 +1524,7 @@ export function createEditableProfileInspector(
           positions.set(name, { id: activeId, offset, panel, listField, panelReturn });
           name =
             profiles[
-              Math.max(
-                0,
-                Math.min(profiles.length - 1, profiles.findIndex((p) => p.name === name) + delta),
-              )
+              clamp(profiles.findIndex((p) => p.name === name) + delta, profiles.length - 1)
             ]!.name;
           const saved = positions.get(name);
           activeId = saved?.id ?? "description";
@@ -1563,13 +1536,7 @@ export function createEditableProfileInspector(
           const actions = rows.filter((row) => row.run);
           activeId =
             actions[
-              Math.max(
-                0,
-                Math.min(
-                  actions.length - 1,
-                  actions.findIndex((row) => row.id === activeId) + delta,
-                ),
-              )
+              clamp(actions.findIndex((row) => row.id === activeId) + delta, actions.length - 1)
             ]?.id ?? "";
         }
         follow = true;
@@ -1598,28 +1565,12 @@ export function createEditableProfileInspector(
         focus = "settings";
         activeId = ["description", "route", "tools", "advanced"][Number(data) - 1]!;
         follow = true;
-      } else if (
-        data === "j" ||
-        data === "k" ||
-        keys.matches(data, "tui.select.pageDown") ||
-        keys.matches(data, "tui.select.pageUp")
-      ) {
-        offset = Math.max(
-          0,
-          Math.min(
-            maximum,
-            offset +
-              (data === "j"
-                ? 1
-                : data === "k"
-                  ? -1
-                  : keys.matches(data, "tui.select.pageDown")
-                    ? viewport
-                    : -viewport),
-          ),
-        );
+      } else {
+        const next = profileScroll(data, keys, offset, maximum, viewport);
+        if (next === undefined) return;
+        offset = next;
         follow = false;
-      } else return;
+      }
       requestRender();
     },
     invalidate() {

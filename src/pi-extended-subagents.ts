@@ -1,5 +1,5 @@
 import { requireSupportedHost } from "./supported-host.ts";
-import { resolvedProfiles, profileToolPolicy } from "./profile-viewer.ts";
+import { profileToolPolicy } from "./profile-viewer.ts";
 import { Text, truncateToWidth } from "@earendil-works/pi-tui";
 import { EFFORTS, sameSelection } from "./model-policy.ts";
 import { clippedText } from "./outcomes.ts";
@@ -29,7 +29,7 @@ import {
   type ChildSnapshot,
   type StartTask,
 } from "./coordinator.ts";
-import { resolveProfile, intersectProfileGrants } from "./profiles.ts";
+import { resolveProfile, resolvedProfiles, intersectProfileGrants } from "./profiles.ts";
 import { runProfileEditor } from "./profile-editor.ts";
 import { readProfileModelCatalog } from "./profile-model-catalog.ts";
 import { createHub } from "./hub.ts";

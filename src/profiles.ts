@@ -388,7 +388,8 @@ export async function resolveProfile(
   if (!profile) throw new Error(`Unknown delegation profile: ${name}`);
   return { profile, skills: await profileSkills(profile, cwd, operatorDir) };
 }
-export async function resolvedCatalogProfiles(
+/** Every profile, through the same trust, config and skill validation used at admission. */
+export async function resolvedProfiles(
   cwd: string,
   trusted: boolean,
   operatorDir = getAgentDir(),

@@ -1,6 +1,6 @@
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import type { ModelSelection } from "./model-policy.ts";
-import { bundledProfiles, type Profile, type ProfileCatalog } from "./profiles.ts";
+import type { Profile } from "./profiles.ts";
 import { safe } from "./thread.ts";
 import {
   profileEffortLabel,
@@ -108,20 +108,7 @@ export function profileOverviewValue(
   );
 }
 
-/** Exact selected-layer declaration, separate from the resolved workspace profile. */
-export function profileRawRole(
-  catalog: Pick<ProfileCatalog, "global" | "project">,
-  destination: "global" | "project",
-  name: string,
-): Record<string, unknown> {
-  const layer = catalog[destination];
-  return ((bundledProfiles().some((p) => p.name === name)
-    ? layer[name]
-    : (layer.customProfiles as Record<string, unknown> | undefined)?.[name]) ?? {}) as Record<
-    string,
-    unknown
-  >;
-}
+export const isEmptyGrant = (value: unknown) => Array.isArray(value) && value.length === 0;
 export const profileSettingFields = (key: ProfileSetting): string[] =>
   key === "route"
     ? ["fallback", "model", "prewalk", "models"]

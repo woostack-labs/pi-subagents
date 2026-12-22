@@ -1,12 +1,14 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import {
   colorToOklch,
+  matchesKey,
   oklchColor,
   sliceByColumn,
   truncateToWidth,
   visibleWidth,
   wrapTextWithAnsi,
   type KeybindingsManager,
+  type SelectListTheme,
 } from "@earendil-works/pi-tui";
 import type { ModelSelection } from "./model-policy.ts";
 import { safe } from "./thread.ts";
@@ -14,6 +16,50 @@ import { safe } from "./thread.ts";
 export type ProfilePanelTheme = Pick<Theme, "fg" | "style"> & {
   colors: Pick<Theme["colors"], "customMessageBg">;
 };
+
+export type ProfileKeys = Pick<KeybindingsManager, "matches" | "getKeys">;
+/** Every profile screen opens as the same centered overlay, using 90% of the terminal rows. */
+export const profileOverlay = (message: string) =>
+  ({
+    overlay: true,
+    overlayOptions: { width: "90%", maxHeight: "90%", anchor: "center" },
+    blocked: { kind: "question", message },
+  }) as const;
+export const profileRows = (tui: { terminal: { rows: number } }) =>
+  Math.max(1, Math.floor(tui.terminal.rows * 0.9));
+
+export const profileSelectTheme = (theme: Pick<ProfilePanelTheme, "fg">): SelectListTheme => ({
+  selectedPrefix: (text) => theme.fg("accent", text),
+  selectedText: (text) => theme.fg("accent", text),
+  description: (text) => theme.fg("muted", text),
+  scrollInfo: (text) => theme.fg("muted", text),
+  noMatch: (text) => theme.fg("warning", text),
+});
+
+export const clamp = (value: number, maximum: number) => Math.max(0, Math.min(maximum, value));
+
+/** The offset after a detail-scrolling key, or undefined for any other key. */
+export function profileScroll(
+  data: string,
+  keys: ProfileKeys,
+  offset: number,
+  maximum: number,
+  page: number,
+): number | undefined {
+  const step =
+    data === "j"
+      ? 1
+      : data === "k"
+        ? -1
+        : keys.matches(data, "tui.select.pageDown")
+          ? page
+          : keys.matches(data, "tui.select.pageUp")
+            ? -page
+            : undefined;
+  if (step !== undefined) return clamp(offset + step, maximum);
+  if (matchesKey(data, "home")) return 0;
+  if (matchesKey(data, "end")) return maximum;
+}
 
 export function profileCell(text: string, width: number): string {
   const clipped = truncateToWidth(text, width);
@@ -29,6 +75,44 @@ export function profileRowPaint(theme: ProfilePanelTheme, width: number): (text:
       .split("\x1b[0m")
       .map((part) => theme.style(part.replaceAll("\x1b[49m", restoreBg), { bg }))
       .join("\x1b[0m");
+}
+
+export function profileColumns(
+  theme: ProfilePanelTheme,
+  height: number,
+  [left, leftWidth]: [string[], number],
+  [right, rightWidth]: [string[], number],
+): string[] {
+  return Array.from(
+    { length: height },
+    (_, index) =>
+      profileCell(left[index] ?? "", leftWidth) +
+      theme.fg("border", " │ ") +
+      profileCell(right[index] ?? "", rightWidth),
+  );
+}
+
+/** Bordered, painted screen: title, body, then key hints under a divider. */
+export function profileFrame(
+  theme: ProfilePanelTheme,
+  width: number,
+  title: string,
+  body: string[],
+  footer: string[],
+): string[] {
+  const row = (text: string) =>
+    theme.fg("border", "│") + ` ${profileCell(text, width - 4)} ` + theme.fg("border", "│");
+  const edge = (left: string, text: string, right: string) =>
+    theme.fg("border", left) +
+    theme.fg("accent", truncateToWidth(text, width - 2)) +
+    theme.fg("border", "─".repeat(Math.max(0, width - 2 - visibleWidth(text))) + right);
+  return [
+    edge("╭", title, "╮"),
+    ...body.map(row),
+    edge("├", "", "┤"),
+    ...footer.map((line) => row(theme.fg("muted", line))),
+    edge("╰", "", "╯"),
+  ].map(profileRowPaint(theme, width));
 }
 
 /** Aligned label/value hierarchy; narrow panes keep wrapped values under their label. */

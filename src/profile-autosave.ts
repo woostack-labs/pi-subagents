@@ -1,11 +1,9 @@
-import {
-  bundledProfiles,
-  resolveProfileCatalog,
-  type ProfileCatalog,
-  type Profile,
-} from "./profiles.ts";
+import { resolveProfileCatalog, type ProfileCatalog, type Profile } from "./profiles.ts";
 import { sameSelection, type ModelSelection } from "./model-policy.ts";
 import {
+  bundledNames,
+  customProfiles,
+  editProfile,
   ProfileConfigDraft,
   ProfileConfigError,
   type ProfileDestination,
@@ -28,7 +26,7 @@ export type ProfileIntent = Identity &
     | { field: OrdinaryProfileField | "fallback" | "models" | "model" | "prewalk"; action: "reset" }
     | {
         field: "tools" | "skills" | "spawn" | "coordination" | "leafTools";
-        action: "include" | "exclude" | "toggle";
+        action: "include" | "toggle";
         item: string;
       }
     | { field: "models"; action: "grant" | "revoke"; target: ModelSelection }
@@ -66,7 +64,6 @@ export type ProfileAutosaveOptions = ProfileDraftOptions & {
   /** Recheck only newly selected exact targets. Throw an eligibility reason; no provider calls. */
   checkSelection: (target: ModelSelection) => void | Promise<void>;
 };
-const bundled = new Set(bundledProfiles().map((profile) => profile.name));
 
 function projectIntent(
   catalog: ProfileCatalog,
@@ -87,38 +84,24 @@ function projectIntent(
   const profile = profiles.find((item) => item.name === intent.profile);
   if (!profile) throw new Error(`Unknown profile ${intent.profile}`);
   const layer = next[intent.destination];
-  const custom = (layer.customProfiles ?? {}) as Record<string, Record<string, unknown>>;
   if (
     intent.destination === "global" &&
-    !bundled.has(intent.profile) &&
-    !Object.hasOwn(custom, intent.profile)
+    !bundledNames.has(intent.profile) &&
+    !Object.hasOwn(customProfiles(layer), intent.profile)
   )
     throw new Error("Project-local profiles require an explicit Project destination");
-  const roles = bundled.has(intent.profile)
-    ? layer
-    : ((layer.customProfiles ??= {}) as Record<string, unknown>);
-  const raw = (roles[intent.profile] ??= {}) as Record<string, unknown>;
+  const raw = editProfile(layer, intent.profile);
   if (intent.action === "set") raw[intent.field] = structuredClone(intent.value);
   else if (intent.action === "reset") delete raw[intent.field];
   else if (intent.action === "disable") raw.fallback = false;
   else if (intent.action === "clear") raw[intent.field] = [];
-  else if (
-    intent.action === "include" ||
-    intent.action === "exclude" ||
-    intent.action === "toggle"
-  ) {
-    const values: string[] = [...(profile[intent.field] ?? [])];
-    if (
-      intent.action === "include" ||
-      (intent.action === "toggle" && !values.includes(intent.item))
-    ) {
-      if (values.includes(intent.item)) throw new Error("Item already included");
-      values.push(intent.item);
-    } else {
-      if (!values.includes(intent.item)) throw new Error("Item already absent");
-      values.splice(values.indexOf(intent.item), 1);
-    }
-    raw[intent.field] = values;
+  else if (intent.action === "include" || intent.action === "toggle") {
+    const values: readonly string[] = profile[intent.field] ?? [];
+    const included = values.includes(intent.item);
+    if (included && intent.action === "include") throw new Error("Item already included");
+    raw[intent.field] = included
+      ? values.toSpliced(values.indexOf(intent.item), 1)
+      : [...values, intent.item];
   } else if (intent.action === "grant" || intent.action === "revoke") {
     const grants = [...(profile.models ?? [])];
     const index = grants.findIndex((item) => sameSelection(item, intent.target));
