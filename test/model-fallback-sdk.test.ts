@@ -14,9 +14,8 @@ import {
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
 import { join } from "node:path";
-import { mkdir, writeFile } from "node:fs/promises";
 import { Type } from "typebox";
-import { fixture, deferred } from "./fixtures.ts";
+import { fixture, configure, deferred } from "./fixtures.ts";
 
 // Feasibility checkpoint: real SDK boundary dispatch, not a replacement agent loop.
 for (const failure of ["insufficient_quota", "503 Service Unavailable"]) {
@@ -178,11 +177,7 @@ test("SDK physical child selection bypasses a virtual parent's router", async (t
   await session.setModel(virtual);
   const physical = model.getModel();
   const selection = { provider: physical.provider, id: physical.id, effort: "off" as const };
-  await mkdir(join(root, "operator"), { recursive: true });
-  await writeFile(
-    join(root, "operator", "delegation.json"),
-    JSON.stringify({ general: { models: [selection], model: selection } }),
-  );
+  await configure(root, { general: { models: [selection], model: selection } });
   const { resolveProfile } = await import("../src/profiles.ts");
   const { profile } = await resolveProfile("general", root, false, join(root, "operator"));
   const ref = await direct("physical profile under virtual parent", "general", {

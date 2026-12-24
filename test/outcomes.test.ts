@@ -7,7 +7,7 @@ import {
   fauxToolCall,
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
-import { fixture, deferred, messageText, eventually } from "./fixtures.ts";
+import { fixture, configure, deferred, messageText, eventually } from "./fixtures.ts";
 import type { ChildSnapshot } from "../src/coordinator.ts";
 import { saveOutcomeArtifact } from "../src/outcomes.ts";
 
@@ -223,14 +223,10 @@ test("ordered root batch and nested schema submissions use independent registry 
       );
     }),
   });
-  await mkdir(join(f.root, "operator"), { recursive: true });
-  await writeFile(
-    join(f.root, "operator", "delegation.json"),
-    JSON.stringify({
-      general: { tools: ["read", "grep", "find", "ls"], spawn: ["general"] },
-      scheduling: { concurrency: 3 },
-    }),
-  );
+  await configure(f.root, {
+    general: { tools: ["read", "grep", "find", "ls"], spawn: ["general"] },
+    scheduling: { concurrency: 3 },
+  });
   await launch(f, { tasks: [task("nested"), task("sibling")] });
   const final = f.events.filter((event) => event.child.disposed).map((event) => event.child);
   assert.equal(final.length, 3);
@@ -501,11 +497,7 @@ test("nested taskFile respects ancestor read grant and tool budget rather than r
     ),
   });
   await writeFile(join(f.root, "leaf.txt"), "leaf literal");
-  await mkdir(join(f.root, "operator"), { recursive: true });
-  await writeFile(
-    join(f.root, "operator", "delegation.json"),
-    JSON.stringify({ general: { spawn: ["general"], tools: ["grep", "find", "ls"] } }),
-  );
+  await configure(f.root, { general: { spawn: ["general"], tools: ["grep", "find", "ls"] } });
   const state = await launch(f, { assignment: "nested denied", profile: "general" });
   assert.equal(f.events.filter((event) => event.child.disposed).length, 1);
   assert.match(await readFile(state.transcript!, "utf8"), /no active read grant/);
@@ -540,11 +532,9 @@ test("submitted parent waits for nested descendant drain and subtree shutdown ca
     }),
   });
   t.after(() => release());
-  await mkdir(join(f.root, "operator"), { recursive: true });
-  await writeFile(
-    join(f.root, "operator", "delegation.json"),
-    JSON.stringify({ general: { tools: ["read", "grep", "find", "ls"], spawn: ["general"] } }),
-  );
+  await configure(f.root, {
+    general: { tools: ["read", "grep", "find", "ls"], spawn: ["general"] },
+  });
   const ref = await launch(f, task("parent", { background: true }));
   await eventually(
     () =>

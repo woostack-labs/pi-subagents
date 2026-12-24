@@ -3,14 +3,10 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fauxProvider, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { fixture, deferred, messageText } from "./fixtures.ts";
+import { fixture, configure, deferred, messageText } from "./fixtures.ts";
 import { resolveProfile } from "../src/profiles.ts";
 
 const alternate = { provider: "alternate-controlled", id: "alternative", effort: "high" as const };
-async function configure(root: string, value: unknown) {
-  await mkdir(join(root, "operator"), { recursive: true });
-  await writeFile(join(root, "operator", "delegation.json"), JSON.stringify(value));
-}
 function lastResult(session: Awaited<ReturnType<typeof fixture>>["session"]) {
   const result = session.messages.findLast(
     (message) => message.role === "toolResult" && message.toolName === "delegate_task",

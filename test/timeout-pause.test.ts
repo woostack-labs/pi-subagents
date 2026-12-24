@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { fixture, deferred, messageText, eventually } from "./fixtures.ts";
+import { fixture, configure, deferred, messageText, eventually } from "./fixtures.ts";
 import { Type } from "typebox";
 import { ModelRegistry } from "@earendil-works/pi-coding-agent";
 import { DEFAULT_POLICY } from "../src/scheduling.ts";
@@ -180,24 +180,17 @@ test(
   { timeout: 10000 },
   async (t) => {
     const f = await fixture(t, { speed: 100 });
-    await mkdir(join(f.root, "operator"), { recursive: true });
-    await writeFile(
-      join(f.root, "operator", "delegation.json"),
-      JSON.stringify({ scheduling: { deadlineMs: 50 } }),
-    );
+    await configure(f.root, { scheduling: { deadlineMs: 50 } });
     f.coordinator.configure({ ...DEFAULT_POLICY, deadlineMs: 50 });
     const ref = await f.direct("long response ".repeat(100));
     const paused = await f.coordinator.wait(ref);
     assert.equal(paused.status, "paused");
     const messages = f.coordinator.messages(ref);
-    await writeFile(
-      join(f.root, "operator", "delegation.json"),
-      JSON.stringify({ general: { tools: ["read"] } }),
-    );
+    await configure(f.root, { general: { tools: ["read"] } });
     await assert.rejects(f.coordinator.resume(ref, "continue"), /grant revoked/);
     assert.deepEqual(f.coordinator.messages(ref), messages);
     assert.equal(f.coordinator.snapshot(ref)!.status, "paused");
-    await writeFile(join(f.root, "operator", "delegation.json"), "{}");
+    await configure(f.root, {});
     const resume = f.coordinator.resume(ref, "continue");
     await assert.rejects(f.coordinator.resume(ref, "duplicate"), /duplicate/);
     await f.coordinator.stop(ref);
@@ -321,11 +314,7 @@ test(
         });
       },
     });
-    await mkdir(join(f.root, "operator"), { recursive: true });
-    await writeFile(
-      join(f.root, "operator", "delegation.json"),
-      JSON.stringify({ general: { tools: ["read"], spawn: ["general"] } }),
-    );
+    await configure(f.root, { general: { tools: ["read"], spawn: ["general"] } });
     await writeFile(join(f.root, "input.txt"), "data");
     await writeFile(join(f.root, "hold.txt"), "data");
     await f.session.prompt(
@@ -436,11 +425,7 @@ test(
     assert.equal(result.transcript, undefined);
     assert.equal(result.pauseReason, "deadline");
     assert.equal(result.telemetry.requests, null);
-    await mkdir(join(f.root, "operator"), { recursive: true });
-    await writeFile(
-      join(f.root, "operator", "delegation.json"),
-      JSON.stringify({ scheduling: { concurrency: 1, deadlineMs: 60 } }),
-    );
+    await configure(f.root, { scheduling: { concurrency: 1, deadlineMs: 60 } });
     await f.coordinator.resume(queued, "continuation instructions");
     assert.equal(f.coordinator.snapshot(queued)!.status, "queued");
     // The continuation can itself expire before first dispatch; accepted text must survive.
@@ -597,11 +582,7 @@ test("paused continuation respects capacity-bound FIFO and rejects queue overflo
   f.coordinator.configure({ ...DEFAULT_POLICY, concurrency: 1, deadlineMs: 40 });
   const paused = await f.direct("reader", "scout");
   assert.equal((await f.coordinator.wait(paused)).status, "paused");
-  await mkdir(join(f.root, "operator"), { recursive: true });
-  await writeFile(
-    join(f.root, "operator", "delegation.json"),
-    JSON.stringify({ scheduling: { concurrency: 1, queue: 1 } }),
-  );
+  await configure(f.root, { scheduling: { concurrency: 1, queue: 1 } });
   f.coordinator.configure({ ...DEFAULT_POLICY, concurrency: 1, queue: 1 });
   const older = await f.direct("older writer", "implementation");
   const before = f.coordinator.snapshot(paused);
@@ -648,26 +629,24 @@ test("retained sessions reject revoked leaf/auth grants before resuming and exec
     },
   });
   f.session.setActiveToolsByName([...f.session.getActiveToolNames(), "leaf"]);
-  await mkdir(join(f.root, "operator"), { recursive: true });
-  const config = join(f.root, "operator", "delegation.json");
   const model = f.model.getModel();
   const models = [{ provider: model.provider, id: model.id, effort: "off" }];
-  await writeFile(config, JSON.stringify({ general: { leafTools: ["leaf"], models } }));
+  await configure(f.root, { general: { leafTools: ["leaf"], models } });
   await writeFile(join(f.root, "input.txt"), "data");
   f.coordinator.configure({ ...DEFAULT_POLICY, deadlineMs: 60 });
   const ref = await f.direct("original");
   await eventually(() => f.coordinator.snapshot(ref)!.status === "pausing");
   release();
   const paused = await f.coordinator.wait(ref);
-  await writeFile(config, JSON.stringify({ general: { leafTools: [], models } }));
+  await configure(f.root, { general: { leafTools: [], models } });
   await assert.rejects(f.coordinator.resume(ref, "effect"), /leafTools grant revoked/);
   assert.equal(effects, 0);
   assert.deepEqual(f.coordinator.snapshot(ref), paused);
-  await writeFile(config, JSON.stringify({ general: { leafTools: ["leaf"] } }));
+  await configure(f.root, { general: { leafTools: ["leaf"] } });
   await assert.rejects(f.coordinator.resume(ref, "effect"), /model policy revoked/);
   assert.equal(effects, 0);
   assert.deepEqual(f.coordinator.snapshot(ref), paused);
-  await writeFile(config, JSON.stringify({ general: { leafTools: ["leaf"], models } }));
+  await configure(f.root, { general: { leafTools: ["leaf"], models } });
   let denyAuth = true;
   const auth = ModelRegistry.prototype.getApiKeyAndHeaders;
   t.mock.method(
@@ -785,11 +764,7 @@ test(
         });
       },
     });
-    await mkdir(join(f.root, "operator"), { recursive: true });
-    await writeFile(
-      join(f.root, "operator", "delegation.json"),
-      JSON.stringify({ scheduling: { deadlineMs: 1000 } }),
-    );
+    await configure(f.root, { scheduling: { deadlineMs: 1000 } });
     await writeFile(join(f.root, "parent.txt"), "parent data");
     await writeFile(join(f.root, "child.txt"), "child data");
     const latest = (ref: { id: string }) =>
@@ -862,15 +837,13 @@ test("resume reports the first revoked non-model grant and retains the paused co
     skill,
     "---\nname: resume-skill\ndescription: Resume test skill\n---\nInstructions.",
   );
-  await mkdir(join(f.root, "operator"), { recursive: true });
-  const config = join(f.root, "operator", "delegation.json");
   const grants = {
     tools: ["read", "ls"],
     skills: [skill],
     spawn: ["review"],
     coordination: ["message"],
   };
-  await writeFile(config, JSON.stringify({ general: grants }));
+  await configure(f.root, { general: grants });
   f.coordinator.configure({ ...DEFAULT_POLICY, deadlineMs: 50 });
   const ref = await f.direct("long response ".repeat(100));
   const paused = await f.coordinator.wait(ref);
@@ -883,17 +856,16 @@ test("resume reports the first revoked non-model grant and retains the paused co
     ["coordination", []],
     ["coordination", undefined],
   ] as const) {
-    await writeFile(config, JSON.stringify({ general: { ...grants, [key]: value } }));
+    await configure(f.root, { general: { ...grants, [key]: value } });
     await assert.rejects(f.coordinator.resume(ref, "continue"), {
       message: `Resume denied: current ${key} grant revoked`,
     });
     assert.deepEqual(f.coordinator.snapshot(ref), paused);
     assert.deepEqual(f.coordinator.messages(ref), messages);
   }
-  await writeFile(
-    config,
-    JSON.stringify({ general: { tools: ["read"], skills: [], spawn: [], coordination: [] } }),
-  );
+  await configure(f.root, {
+    general: { tools: ["read"], skills: [], spawn: [], coordination: [] },
+  });
   await assert.rejects(f.coordinator.resume(ref, "continue"), {
     message: "Resume denied: current tools grant revoked",
   });

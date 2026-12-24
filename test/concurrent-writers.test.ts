@@ -4,7 +4,7 @@ import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { existsSync } from "node:fs";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { fixture, deferred, messageText, eventually } from "./fixtures.ts";
+import { fixture, configure, deferred, messageText, eventually } from "./fixtures.ts";
 import { DEFAULT_POLICY } from "../src/scheduling.ts";
 
 test("production delegated writes retain parent permission hooks", async (t) => {
@@ -115,11 +115,7 @@ for (const mode of ["batch", "separate", "workspaces"] as const)
           );
         },
       });
-      await mkdir(join(f.root, "operator"), { recursive: true });
-      await writeFile(
-        join(f.root, "operator", "delegation.json"),
-        JSON.stringify({ scheduling: { concurrency: 3 } }),
-      );
+      await configure(f.root, { scheduling: { concurrency: 3 } });
       const workspace = (name: string) => (mode === "workspaces" ? join(f.root, name) : f.root);
       if (mode === "workspaces") for (const name of ["A", "B", "C"]) await mkdir(workspace(name));
       try {
@@ -275,11 +271,7 @@ for (const cancellation of ["stop", "deadline"] as const)
           );
         },
       });
-      await mkdir(join(f.root, "operator"), { recursive: true });
-      await writeFile(
-        join(f.root, "operator", "delegation.json"),
-        JSON.stringify({ scheduling: { concurrency: 2 } }),
-      );
+      await configure(f.root, { scheduling: { concurrency: 2 } });
       f.coordinator.configure({ ...DEFAULT_POLICY, concurrency: 2 });
       let stopping: Promise<void> | undefined;
       try {

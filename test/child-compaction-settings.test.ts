@@ -9,7 +9,7 @@ import {
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import { fixture } from "./fixtures.ts";
+import { fixture, configure } from "./fixtures.ts";
 
 type Context = Parameters<FauxResponseFactory>[0];
 const system = (context: Context) =>
@@ -167,11 +167,7 @@ test("a child that falls back to another model compacts at that model's override
     join(f.root, "big.txt"),
     Array.from({ length: 400 }, (_, i) => `${i}`.padEnd(99, "x")).join("\n"),
   );
-  await mkdir(join(f.root, "operator"), { recursive: true });
-  await writeFile(
-    join(f.root, "operator", "delegation.json"),
-    JSON.stringify({ general: { tools: ["read"], models: [a, b], fallback: [a, b] } }),
-  );
+  await configure(f.root, { general: { tools: ["read"], models: [a, b], fallback: [a, b] } });
   // The primary's override would never compact; only the backup's override can.
   await settingsFile(join(f.root, "operator"), {
     modelOverrides: { [`${a.provider}/${a.id}`]: NEVER, [`${b.provider}/${b.id}`]: COMPACTING },
@@ -218,11 +214,7 @@ test("a prewalk child compacts at its implementation target's override after the
     Array.from({ length: 400 }, (_, i) => `${i}`.padEnd(99, "x")).join("\n"),
   );
   const source = { provider: "delegation-controlled", id: "controlled", effort: "off" };
-  await mkdir(join(f.root, "operator"), { recursive: true });
-  await writeFile(
-    join(f.root, "operator", "delegation.json"),
-    JSON.stringify({ implementation: { models: [source, alternate], prewalk: alternate } }),
-  );
+  await configure(f.root, { implementation: { models: [source, alternate], prewalk: alternate } });
   await settingsFile(join(f.root, "operator"), {
     modelOverrides: {
       [CONTROLLED]: NEVER,

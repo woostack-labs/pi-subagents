@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, writeFile, readFile } from "node:fs/promises";
+import { writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ModelRegistry } from "@earendil-works/pi-coding-agent";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { fixture, deferred, messageText, eventually } from "./fixtures.ts";
+import { fixture, configure, deferred, messageText, eventually } from "./fixtures.ts";
 import { createChildWidget } from "../src/subagent-widget.ts";
 import { taskCard } from "../src/task-presentation.ts";
 import { DEFAULT_POLICY } from "../src/scheduling.ts";
@@ -71,11 +71,7 @@ for (const cancellation of ["stop", "deadline"] as const)
           );
         },
       });
-      await mkdir(join(f.root, "operator"), { recursive: true });
-      await writeFile(
-        join(f.root, "operator", "delegation.json"),
-        JSON.stringify({ scheduling: { concurrency: 1 } }),
-      );
+      await configure(f.root, { scheduling: { concurrency: 1 } });
       // Native timers advance the admission deadline only after actual hook entry.
       // Controlled provider speed=0 uses microtasks, so no streaming timer is hidden.
       if (cancellation === "deadline") t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -228,11 +224,7 @@ test(
         return original.apply(this, args);
       },
     );
-    await mkdir(join(f.root, "operator"), { recursive: true });
-    await writeFile(
-      join(f.root, "operator", "delegation.json"),
-      JSON.stringify({ scheduling: { concurrency: 1 } }),
-    );
+    await configure(f.root, { scheduling: { concurrency: 1 } });
     try {
       // Parent inference uses its normal stream API; the adapter's explicit public
       // auth preflight is the blocked setup boundary, not a simulated scheduler.
@@ -298,11 +290,9 @@ test(
         );
       },
     });
-    await mkdir(join(f.root, "operator"), { recursive: true });
-    await writeFile(
-      join(f.root, "operator", "delegation.json"),
-      JSON.stringify({ general: { tools: ["read", "grep", "find", "ls"], spawn: ["general"] } }),
-    );
+    await configure(f.root, {
+      general: { tools: ["read", "grep", "find", "ls"], spawn: ["general"] },
+    });
     const child = await f.launch("child");
     await eventually(() =>
       f.events.some((event) => event.child.depth === 2 && event.child.status === "running"),
@@ -367,14 +357,10 @@ test(
     });
     f.session.agent.toolExecution = "sequential";
     await writeFile(join(f.root, "input.txt"), "input");
-    await mkdir(join(f.root, "operator"), { recursive: true });
-    await writeFile(
-      join(f.root, "operator", "delegation.json"),
-      JSON.stringify({
-        implementation: { spawn: ["general"] },
-        general: { tools: ["read"], spawn: [] },
-      }),
-    );
+    await configure(f.root, {
+      implementation: { spawn: ["general"] },
+      general: { tools: ["read"], spawn: [] },
+    });
     const child = await f.launch("child", "implementation");
     await eventually(
       () =>
@@ -404,11 +390,7 @@ test(
 
 test("reload cancels queued and active batch assignments and suppresses old-runtime final delivery", async (t) => {
   const f = await fixture(t, { speed: 500 });
-  await mkdir(join(f.root, "operator"), { recursive: true });
-  await writeFile(
-    join(f.root, "operator", "delegation.json"),
-    JSON.stringify({ scheduling: { concurrency: 1 } }),
-  );
+  await configure(f.root, { scheduling: { concurrency: 1 } });
   await f.session.prompt(
     "LAUNCH " +
       JSON.stringify({

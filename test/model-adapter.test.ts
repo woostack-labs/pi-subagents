@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile, readdir, mkdir, writeFile } from "node:fs/promises";
+import { readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { fixture } from "./fixtures.ts";
+import { fixture, configure } from "./fixtures.ts";
 
 test("actual SDK child calls effective configured parent provider with public auth, headers and exact model; no key artifacts", async (t) => {
   const { root, runtime, model, launch, events } = await fixture(t);
@@ -57,24 +57,16 @@ test("actual SDK child calls effective configured parent provider with public au
 
 test("selected skills are explicit and project/ambient executable resources cannot mint grants before launch", async (t) => {
   const { root, launch, events, session } = await fixture(t);
-  const operator = join(root, "operator");
-  await mkdir(operator);
   const skill = join(root, "SKILL.md");
   await writeFile(
     skill,
     "---\nname: selected\ndescription: ONLY_SELECTED_SKILL_DESCRIPTION\n---\nUse read to inspect evidence.",
   );
-  await writeFile(
-    join(operator, "delegation.json"),
-    JSON.stringify({ general: { skills: [skill] } }),
-  );
+  await configure(root, { general: { skills: [skill] } });
   const ref = await launch("selected resource", "general", false);
   const state = events.filter((event) => event.child.id === ref.id).at(-1)!.child;
   assert.match(await readFile(state.transcript!, "utf8"), /ONLY_SELECTED_SKILL_DESCRIPTION/);
-  await writeFile(
-    join(operator, "delegation.json"),
-    JSON.stringify({ general: { extensions: ["/must-not-execute.ts"] } }),
-  );
+  await configure(root, { general: { extensions: ["/must-not-execute.ts"] } });
   const before = events.length;
   await assert.rejects(launch("forbidden extension"), /Unsupported profile field/);
   assert.equal(

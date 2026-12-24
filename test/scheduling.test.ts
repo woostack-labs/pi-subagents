@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile, readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { fixture, messageText, eventually } from "./fixtures.ts";
+import { fixture, configure, messageText, eventually } from "./fixtures.ts";
 import {
   DEFAULT_POLICY,
   narrowLimits,
@@ -14,10 +14,6 @@ import {
 import type { ChildSnapshot } from "../src/coordinator.ts";
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
-async function configure(f: Fixture, config: object) {
-  await mkdir(join(f.root, "operator"), { recursive: true });
-  await writeFile(join(f.root, "operator", "delegation.json"), JSON.stringify(config));
-}
 async function batch(f: Fixture, tasks: object[], background = false): Promise<ChildSnapshot[]> {
   await f.session.prompt("LAUNCH " + JSON.stringify({ tasks, background }));
   const message = f.session.messages
@@ -64,7 +60,7 @@ test("explicit operator budgets override defaults within unchanged ceilings; tru
     { requests: 100, tools: 100 },
     { requests: 1000, tools: 1000 },
   ]) {
-    await configure(f, { scheduling: budgets });
+    await configure(f.root, { scheduling: budgets });
     const operator = await resolveScheduling(f.root, false, operatorDir);
     assert.equal(operator.requests, budgets.requests);
     assert.equal(operator.tools, budgets.tools);
@@ -108,12 +104,12 @@ test("deadline 0 is disabled by default; operators may set 0 or a cap up to 24h;
   await mkdir(join(f.root, ".pi"), { recursive: true });
   const project = (scheduling: object) =>
     writeFile(join(f.root, ".pi", "delegation.json"), JSON.stringify({ scheduling }));
-  await configure(f, { scheduling: { deadlineMs: 60000 } });
+  await configure(f.root, { scheduling: { deadlineMs: 60000 } });
   await project({ deadlineMs: 0 });
   await assert.rejects(resolveScheduling(f.root, true, operatorDir), /broadened/);
   await project({ deadlineMs: 30000 });
   assert.equal((await resolveScheduling(f.root, true, operatorDir)).deadlineMs, 30000);
-  await configure(f, { scheduling: {} });
+  await configure(f.root, { scheduling: {} });
   assert.equal((await resolveScheduling(f.root, true, operatorDir)).deadlineMs, 30000);
   await project({ deadlineMs: 0 });
   assert.equal((await resolveScheduling(f.root, true, operatorDir)).deadlineMs, 0);
@@ -263,7 +259,7 @@ test("SDK batch queues FIFO at bounded concurrency, cancels before setup, preser
         : fauxAssistantMessage(text);
     },
   });
-  await configure(f, { scheduling: { concurrency: 1 } });
+  await configure(f.root, { scheduling: { concurrency: 1 } });
   const accepted = await batch(
     f,
     [task("long ".repeat(100)), task("cancel before setup"), task("fail"), task("last")],
@@ -387,7 +383,7 @@ test("default SDK child-local model-only tool spawns a scout grandchild, uses ro
       );
     },
   });
-  await configure(f, { general: { tools: ["read", "grep", "find", "ls"] } });
+  await configure(f.root, { general: { tools: ["read", "grep", "find", "ls"] } });
   const child = await f.launch("child", "general", false);
   const finals = f.events.filter((event) => event.child.disposed).map((event) => event.child);
   assert.equal(finals.length, 2);
@@ -434,7 +430,7 @@ test("nested capacity, depth, role, ancestor grants, spawn count reject visibly 
         },
       });
       const profile = "general";
-      await configure(f, {
+      await configure(f.root, {
         [profile]: { spawn: scenario === "role" ? ["general"] : [target] },
         scheduling: {
           concurrency: scenario === "capacity" ? 1 : 2,
@@ -518,7 +514,7 @@ test("operator policy is finite and project can only narrow; queue and batch bou
   ])
     assert.throws(() => validatePolicy(value));
   const f = await fixture(t);
-  await configure(f, { scheduling: { concurrency: 1, queue: 0, batch: 2 } });
+  await configure(f.root, { scheduling: { concurrency: 1, queue: 0, batch: 2 } });
   await mkdir(join(f.root, ".pi"), { recursive: true });
   await writeFile(
     join(f.root, ".pi", "delegation.json"),
@@ -595,7 +591,7 @@ test("explicitly authorized writer-under-writer nesting uses immediate capacity 
       );
     },
   });
-  await configure(f, {
+  await configure(f.root, {
     implementation: { spawn: ["implementation"] },
     scheduling: { concurrency: 2 },
   });

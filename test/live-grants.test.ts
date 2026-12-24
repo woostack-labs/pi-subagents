@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { fixture, deferred, messageText, eventually } from "./fixtures.ts";
+import { fixture, configure, deferred, messageText, eventually } from "./fixtures.ts";
 import { readTaskInput } from "../src/task-input.ts";
 import { resolveProfile } from "../src/profiles.ts";
 
@@ -55,14 +55,10 @@ for (const revoked of ["read", "spawn", "both", "malformed", "control"] as const
       },
     });
     root = f.root;
-    await mkdir(join(root, "operator"), { recursive: true });
-    await writeFile(
-      join(root, "operator", "delegation.json"),
-      JSON.stringify({
-        scout: { tools: ["read", "ls"], spawn: ["review"] },
-        review: { tools: ["ls"], spawn: [] },
-      }),
-    );
+    await configure(root, {
+      scout: { tools: ["read", "ls"], spawn: ["review"] },
+      review: { tools: ["ls"], spawn: [] },
+    });
     await writeFile(join(root, "public.txt"), "public");
     await writeFile(join(root, "secret.txt"), "private assignment");
     const child = await f.launch("probe", "scout", true);
@@ -162,13 +158,9 @@ test("nested general taskFile preflight filters unavailable configured leaf tool
         : fauxAssistantMessage("done");
     },
   });
-  await mkdir(join(f.root, "operator"), { recursive: true });
-  await writeFile(
-    join(f.root, "operator", "delegation.json"),
-    JSON.stringify({
-      general: { tools: ["read"], spawn: ["general"], leafTools: ["unavailable_leaf"] },
-    }),
-  );
+  await configure(f.root, {
+    general: { tools: ["read"], spawn: ["general"], leafTools: ["unavailable_leaf"] },
+  });
   await writeFile(join(f.root, "task.txt"), "nested assignment");
   await f.launch("probe", "general", false);
   const children = new Map(f.events.map((event) => [event.child.id, event.child]));

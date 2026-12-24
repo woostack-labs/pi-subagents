@@ -9,7 +9,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { resolveProfileCatalog, resolveProfile } from "../src/profiles.ts";
 import { writeFileSync } from "node:fs";
-import { fixture, deferred, messageText, eventually } from "./fixtures.ts";
+import { fixture, configure, deferred, messageText, eventually } from "./fixtures.ts";
 
 const local = {
   description: "Independent local audit",
@@ -139,9 +139,8 @@ for (const tool of ["delegate_task", "subagent"]) {
         return fauxAssistantMessage("done");
       },
     });
-    await mkdir(join(f.root, "operator"), { recursive: true });
     await mkdir(join(f.root, ".pi"));
-    await writeFile(join(f.root, "operator", "delegation.json"), JSON.stringify(global));
+    await configure(f.root, global);
     await writeFile(join(f.root, ".pi", "delegation.json"), JSON.stringify(project));
     await writeFile(join(f.root, "public.txt"), "registered-local-effect");
     const owner =
@@ -212,9 +211,8 @@ async function activeOwner(
       });
     },
   });
-  await mkdir(join(f.root, "operator"), { recursive: true });
   await mkdir(join(f.root, ".pi"));
-  await writeFile(join(f.root, "operator", "delegation.json"), JSON.stringify(config));
+  await configure(f.root, config);
   await writeFile(join(f.root, ".pi", "delegation.json"), JSON.stringify(project));
   await writeFile(join(f.root, "hold-owner.txt"), "held owner");
   await writeFile(join(f.root, "protected.txt"), "protected payload");

@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
@@ -234,4 +234,9 @@ export function deferred() {
     resolve = done;
   });
   return { promise, resolve };
+}
+/** Writes the operator's settings, `delegation.json`, under a fixture's root. */
+export async function configure(root: string, config: unknown) {
+  await mkdir(join(root, "operator"), { recursive: true });
+  await writeFile(join(root, "operator", "delegation.json"), JSON.stringify(config));
 }
