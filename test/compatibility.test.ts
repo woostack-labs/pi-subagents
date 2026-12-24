@@ -9,20 +9,13 @@ import {
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
 import { CustomMessageComponent, initTheme, convertToLlm } from "@earendil-works/pi-coding-agent";
-import { fixture, eventually } from "./fixtures.ts";
+import { fixture, messageText, eventually } from "./fixtures.ts";
 import { workspaceArguments } from "../src/workspace.ts";
 import type { ChildSnapshot } from "../src/coordinator.ts";
 
 const userText = (context: Parameters<FauxResponseFactory>[0]) => {
   const last = context.messages.at(-1);
-  return last?.role === "user"
-    ? typeof last.content === "string"
-      ? last.content
-      : last.content
-          .filter((block) => block.type === "text")
-          .map((block) => block.text)
-          .join("")
-    : "";
+  return last?.role === "user" ? messageText(last) : "";
 };
 const controlled =
   (child: FauxResponseFactory): FauxResponseFactory =>
@@ -39,13 +32,7 @@ const controlled =
         },
       );
     const first = context.messages.find((message) => message.role === "user");
-    const firstText =
-      typeof first?.content === "string"
-        ? first.content
-        : (first?.content
-            .filter((block) => block.type === "text")
-            .map((block) => block.text)
-            .join("") ?? "");
+    const firstText = messageText(first);
     if (firstText.startsWith("CALL ")) return fauxAssistantMessage("acknowledged");
     return child(context, ...rest);
   };

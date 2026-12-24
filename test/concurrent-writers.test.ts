@@ -4,7 +4,7 @@ import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { existsSync } from "node:fs";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { fixture, eventually } from "./fixtures.ts";
+import { fixture, messageText, eventually } from "./fixtures.ts";
 import { DEFAULT_POLICY } from "../src/scheduling.ts";
 
 test("production delegated writes retain parent permission hooks", async (t) => {
@@ -16,13 +16,7 @@ test("production delegated writes retain parent permission hooks", async (t) => 
     },
     response: (context) => {
       const user = context.messages.find((message) => message.role === "user");
-      const text =
-        typeof user?.content === "string"
-          ? user.content
-          : (user?.content
-              .filter((block) => block.type === "text")
-              .map((block) => block.text)
-              .join("") ?? "");
+      const text = messageText(user);
       if (text.startsWith("LAUNCH "))
         return context.messages.at(-1)?.role === "toolResult"
           ? fauxAssistantMessage("parent done")
@@ -76,15 +70,8 @@ test("manual shell events remain uncoordinated and do not disable production wri
   );
 });
 
-const userText = (context: Parameters<import("@earendil-works/pi-ai").FauxResponseFactory>[0]) => {
-  const user = context.messages.filter((message) => message.role === "user").at(-1);
-  return typeof user?.content === "string"
-    ? user.content
-    : (user?.content
-        .filter((block) => block.type === "text")
-        .map((block) => block.text)
-        .join("") ?? "");
-};
+const userText = (context: Parameters<import("@earendil-works/pi-ai").FauxResponseFactory>[0]) =>
+  messageText(context.messages.filter((message) => message.role === "user").at(-1));
 
 for (const mode of ["batch", "separate", "workspaces"] as const)
   test(

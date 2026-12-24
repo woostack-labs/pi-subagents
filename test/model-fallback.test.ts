@@ -11,7 +11,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
 import { ModelRegistry } from "@earendil-works/pi-coding-agent";
-import { fixture, eventually } from "./fixtures.ts";
+import { fixture, messageText, eventually } from "./fixtures.ts";
 import { resolveProfile } from "../src/profiles.ts";
 import { narrowModelPolicy } from "../src/model-policy.ts";
 import { recoverableFallback, terminalFallbackError } from "../src/model-fallback.ts";
@@ -225,15 +225,8 @@ test("exhaustion never wraps; operator reset retains failed-window evidence and 
 });
 
 test("root model resets an exhausted chain with reset_fallback; child actors cannot", async (t) => {
-  const userText = (context: Parameters<FauxResponseFactory>[0]) => {
-    const user = context.messages.findLast((message) => message.role === "user");
-    return typeof user?.content === "string"
-      ? user.content
-      : (user?.content
-          .filter((block) => block.type === "text")
-          .map((block) => block.text)
-          .join("") ?? "");
-  };
+  const userText = (context: Parameters<FauxResponseFactory>[0]) =>
+    messageText(context.messages.findLast((message) => message.role === "user"));
   const f = await fixture(t, {
     response: (context) => {
       const text = userText(context);
@@ -754,13 +747,7 @@ test("fresh followup generation validates a new profile primary rather than inhe
   const f = await fixture(t, {
     response: (context) => {
       const user = context.messages.findLast((message) => message.role === "user");
-      const text =
-        typeof user?.content === "string"
-          ? user.content
-          : (user?.content
-              .filter((block) => block.type === "text")
-              .map((block) => block.text)
-              .join("") ?? "");
+      const text = messageText(user);
       if (
         context.messages.at(-1)?.role !== "toolResult" &&
         (text.startsWith("LAUNCH ") || text.startsWith("COORD "))

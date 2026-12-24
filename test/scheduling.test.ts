@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile, readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { fixture, eventually } from "./fixtures.ts";
+import { fixture, messageText, eventually } from "./fixtures.ts";
 import {
   DEFAULT_POLICY,
   narrowLimits,
@@ -30,15 +30,8 @@ async function batch(f: Fixture, tasks: object[], background = false): Promise<C
   return (message.details as { children: ChildSnapshot[] }).children;
 }
 const task = (assignment: string, profile = "general") => ({ assignment, profile });
-const userText = (context: Parameters<import("@earendil-works/pi-ai").FauxResponseFactory>[0]) => {
-  const user = context.messages.find((message) => message.role === "user");
-  return typeof user?.content === "string"
-    ? user.content
-    : (user?.content
-        .filter((block) => block.type === "text")
-        .map((block) => block.text)
-        .join("") ?? "");
-};
+const userText = (context: Parameters<import("@earendil-works/pi-ai").FauxResponseFactory>[0]) =>
+  messageText(context.messages.find((message) => message.role === "user"));
 
 test("unconfigured tasks receive shipped budgets; explicit boundary and lower budgets are admitted", async (t) => {
   assert.equal(DEFAULT_POLICY.requests, 200);

@@ -9,7 +9,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { resolveProfileCatalog, resolveProfile } from "../src/profiles.ts";
 import { writeFileSync } from "node:fs";
-import { fixture, eventually } from "./fixtures.ts";
+import { fixture, messageText, eventually } from "./fixtures.ts";
 
 const local = {
   description: "Independent local audit",
@@ -112,12 +112,7 @@ test("exact registrations authorize references across projects, never profiles o
 
 function userText(context: Parameters<FauxResponseFactory>[0]) {
   const user = context.messages.filter((message) => message.role === "user").at(-1);
-  return typeof user?.content === "string"
-    ? user.content
-    : (user?.content
-        .filter((block) => block.type === "text")
-        .map((block) => block.text)
-        .join("") ?? "");
+  return messageText(user);
 }
 for (const tool of ["delegate_task", "subagent"]) {
   test(`${tool} launches a real nested registered local target and atomically rejects a later missing target`, async (t) => {

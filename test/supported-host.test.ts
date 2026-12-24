@@ -25,7 +25,7 @@ registerHooks({
     return result;
   },
 });
-const { fixture } = await import("./fixtures.ts");
+const { fixture, messageText } = await import("./fixtures.ts");
 const { fauxAssistantMessage, fauxToolCall } = await import("@earendil-works/pi-ai");
 
 test("stable Pi >=1.5.2 admits execution; unsupported hosts retain diagnostics and cleanup", async (t) => {
@@ -42,13 +42,7 @@ test("stable Pi >=1.5.2 admits execution; unsupported hosts retain diagnostics a
     },
     response: (context) => {
       const user = context.messages.findLast((message) => message.role === "user");
-      const text =
-        typeof user?.content === "string"
-          ? user.content
-          : (user?.content
-              .filter((block) => block.type === "text")
-              .map((block) => block.text)
-              .join("") ?? "");
+      const text = messageText(user);
       if (context.messages.at(-1)?.role === "toolResult") return fauxAssistantMessage("ack");
       if (text.startsWith("CALL ")) {
         const { name, args } = JSON.parse(text.slice(5));

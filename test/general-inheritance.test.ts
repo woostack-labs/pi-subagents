@@ -10,18 +10,12 @@ import {
   type JsonObject,
 } from "@earendil-works/pi-ai";
 import { createSyntheticSourceInfo } from "@earendil-works/pi-coding-agent";
-import { fixture, eventually } from "./fixtures.ts";
+import { fixture, messageText, eventually } from "./fixtures.ts";
 import type { ChildSnapshot } from "../src/coordinator.ts";
 
 const response: FauxResponseFactory = (context) => {
   const user = context.messages.findLast((message) => message.role === "user");
-  const text =
-    typeof user?.content === "string"
-      ? user.content
-      : (user?.content
-          .filter((b) => b.type === "text")
-          .map((b) => b.text)
-          .join("") ?? "");
+  const text = messageText(user);
   if (context.messages.at(-1)?.role === "toolResult") return fauxAssistantMessage("done");
   if (text.startsWith("COORD "))
     return fauxAssistantMessage(fauxToolCall("delegate_coordinate", JSON.parse(text.slice(6))), {

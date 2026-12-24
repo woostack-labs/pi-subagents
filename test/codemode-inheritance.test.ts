@@ -11,19 +11,13 @@ import {
   type FauxResponseFactory,
   type JsonObject,
 } from "@earendil-works/pi-ai";
-import { fixture, eventually } from "./fixtures.ts";
+import { fixture, messageText, eventually } from "./fixtures.ts";
 
 const response: FauxResponseFactory = (context) => {
   if (context.messages.findLast((message) => message.role !== "system")?.role === "toolResult")
     return fauxAssistantMessage("done");
   const user = context.messages.findLast((message) => message.role === "user");
-  const text =
-    typeof user?.content === "string"
-      ? user.content
-      : (user?.content
-          .filter((block) => block.type === "text")
-          .map((block) => block.text)
-          .join("") ?? "");
+  const text = messageText(user);
   if (text.startsWith("LAUNCH "))
     return fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
       stopReason: "toolUse",
@@ -293,13 +287,7 @@ test("nested root-context capture cannot enable codemode absent from its admitte
     tools: "default",
     response: (context, ...rest) => {
       const user = context.messages.findLast((message) => message.role === "user");
-      const text =
-        typeof user?.content === "string"
-          ? user.content
-          : user?.content
-              .filter((b) => b.type === "text")
-              .map((b) => b.text)
-              .join("");
+      const text = messageText(user);
       if (text === "parent without codemode") {
         const results = context.messages.filter((message) => message.role === "toolResult");
         if (!results.length)

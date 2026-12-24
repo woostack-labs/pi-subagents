@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { fixture } from "./fixtures.ts";
+import { fixture, messageText } from "./fixtures.ts";
 
 test("SDK provider errors settle as failed once; unknown telemetry is not invented as zero", async (t) => {
   const { direct, coordinator } = await fixture(t, {
@@ -46,13 +46,7 @@ test(
       },
       response: (context) => {
         const user = context.messages.find((message) => message.role === "user");
-        const text =
-          typeof user?.content === "string"
-            ? user.content
-            : (user?.content
-                .filter((block) => block.type === "text")
-                .map((block) => block.text)
-                .join("") ?? "");
+        const text = messageText(user);
         if (text.startsWith("LAUNCH "))
           return context.messages.at(-1)?.role === "toolResult"
             ? fauxAssistantMessage("parent done")

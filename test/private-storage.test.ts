@@ -6,7 +6,7 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { fixture, eventually } from "./fixtures.ts";
+import { fixture, messageText, eventually } from "./fixtures.ts";
 import type { ChildSnapshot } from "../src/coordinator.ts";
 
 const isolated = process.env.PI_PRIVATE_STORAGE_TEST === "1";
@@ -41,13 +41,7 @@ test(
         if (context.messages.at(-1)?.role === "toolResult")
           return fauxAssistantMessage("completed");
         const latest = context.messages.filter((message) => message.role === "user").at(-1);
-        const text =
-          typeof latest?.content === "string"
-            ? latest.content
-            : (latest?.content
-                .filter((block) => block.type === "text")
-                .map((block) => block.text)
-                .join("") ?? "");
+        const text = messageText(latest);
         for (const [prefix, name] of [
           ["LAUNCH ", "delegate_task"],
           ["COORD ", "delegate_coordinate"],
