@@ -9,7 +9,7 @@ import {
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
 import { ModelRegistry, SessionManager } from "@earendil-works/pi-coding-agent";
-import { fixture, messageText, eventually } from "./fixtures.ts";
+import { fixture, deferred, messageText, eventually } from "./fixtures.ts";
 
 const latestUser = (context: Parameters<FauxResponseFactory>[0]) =>
   messageText(context.messages.filter((message) => message.role === "user").at(-1));
@@ -170,10 +170,7 @@ for (const action of ["stop", "shutdown", "replace"] as const) {
         >;
       }
     ).entries.get(ref.id)!;
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: gate, resolve: release } = deferred();
     t.after(release);
     let reading = false;
     const originalRead = fs.readFile;
@@ -253,10 +250,7 @@ test("a completed structured window needs a new submission; prior validated resu
 
 test("completed continuation cancellation drains its writer without losing earlier outcome", async (t) => {
   let entered = false;
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: gate, resolve: release } = deferred();
   const f = await fixture(t, {
     speed: 0,
     extra: (pi) => {
@@ -350,11 +344,8 @@ test("completed restoration keeps the handed-off model, original system context 
 });
 
 test("successful children resume only explicitly under the exact active parent; explicit retirement is sticky", async (t) => {
-  let release!: () => void;
   let entered = 0;
-  let gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  let { promise: gate, resolve: release } = deferred();
   const f = await fixture(t, {
     speed: 0,
     extra: (pi) => {
@@ -384,9 +375,7 @@ test("successful children resume only explicitly under the exact active parent; 
     release();
     await f.coordinator.wait(parent);
     await assert.rejects(f.coordinator.resume(child, "inactive parent"), /parent.*active/);
-    gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    ({ promise: gate, resolve: release } = deferred());
     await f.coordinator.resume(parent, "hold parent again");
     await eventually(() => entered === 2);
     assert.equal(

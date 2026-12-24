@@ -29,7 +29,7 @@ import {
   visibleWidth,
   type Component,
 } from "@earendil-works/pi-tui";
-import { messageText, eventually } from "./fixtures.ts";
+import { messageText, eventually, deferred } from "./fixtures.ts";
 import extension from "../src/pi-extended-subagents.ts";
 import { createHub } from "../src/hub.ts";
 import { DelegationCoordinator, type RegistryEvent } from "../src/coordinator.ts";
@@ -55,14 +55,8 @@ test(
         await rm(root, { recursive: true, force: true });
       }
     });
-    let markRunning!: () => void;
-    let markDelta!: () => void;
-    let running = new Promise<void>((resolve) => {
-      markRunning = resolve;
-    });
-    let delta = new Promise<void>((resolve) => {
-      markDelta = resolve;
-    });
+    let { promise: running, resolve: markRunning } = deferred();
+    let { promise: delta, resolve: markDelta } = deferred();
     let rendersAtStart = 0;
     let rendersAtDelta = 0;
     let renders = 0;
@@ -234,12 +228,8 @@ test(
     assert.notEqual(widget, oldWidget);
     assert.equal(model.state.callCount, callsBeforeReload, "reload makes no inference request");
     assert.deepEqual(widget!.render(80), [], "fresh runtime hides the unused subagent widget");
-    running = new Promise<void>((resolve) => {
-      markRunning = resolve;
-    });
-    delta = new Promise<void>((resolve) => {
-      markDelta = resolve;
-    });
+    ({ promise: running, resolve: markRunning } = deferred());
+    ({ promise: delta, resolve: markDelta } = deferred());
     await session.prompt("launch");
     await Promise.all([running, delta]);
     assert.match(widget!.render(80).join("\n"), /running/);

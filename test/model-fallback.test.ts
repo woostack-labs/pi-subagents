@@ -11,7 +11,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
 import { ModelRegistry } from "@earendil-works/pi-coding-agent";
-import { fixture, messageText, eventually } from "./fixtures.ts";
+import { fixture, deferred, messageText, eventually } from "./fixtures.ts";
 import { resolveProfile } from "../src/profiles.ts";
 import { narrowModelPolicy } from "../src/model-policy.ts";
 import { recoverableFallback, terminalFallbackError } from "../src/model-fallback.ts";
@@ -538,10 +538,7 @@ for (const mode of ["steer", "followUp"] as const) {
   test(`queued ${mode} cannot bypass quota backoff or obtain a fourth primary attempt`, async (t) => {
     const { root, runtime, direct, coordinator } = await fixture(t);
     const { primary, backup } = providers(runtime);
-    let release!: () => void;
-    const ready = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: ready, resolve: release } = deferred();
     t.after(() => release());
     let ref!: Awaited<ReturnType<typeof direct>>;
     let failures = 0;
@@ -716,14 +713,8 @@ test("operator reset is serialized and stop wins pending public auth revalidatio
   await configure(root, { tools: ["read"], models: [a], fallback: [a] });
   const ref = await direct("reset cancellation");
   const original = await coordinator.wait(ref);
-  let entered!: () => void;
-  let release!: () => void;
-  const authEntered = new Promise<void>((resolve) => {
-    entered = resolve;
-  });
-  const authReady = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: authEntered, resolve: entered } = deferred();
+  const { promise: authReady, resolve: release } = deferred();
   t.mock.method(ModelRegistry.prototype, "getApiKeyAndHeaders", async () => {
     entered();
     await authReady;
@@ -877,10 +868,7 @@ for (const action of ["stop", "shutdown"] as const) {
 test("queued follow-up does not turn a terminal authentication failure into an automatic provider retry", async (t) => {
   const { root, runtime, direct, coordinator } = await fixture(t);
   const { primary, backup } = providers(runtime);
-  let release!: () => void;
-  const ready = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: ready, resolve: release } = deferred();
   t.after(() => release());
   let ref!: Awaited<ReturnType<typeof direct>>;
   primary.setResponses([

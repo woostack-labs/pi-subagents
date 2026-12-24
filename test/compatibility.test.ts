@@ -9,7 +9,7 @@ import {
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
 import { CustomMessageComponent, initTheme, convertToLlm } from "@earendil-works/pi-coding-agent";
-import { fixture, messageText, eventually } from "./fixtures.ts";
+import { fixture, deferred, messageText, eventually } from "./fixtures.ts";
 import { workspaceArguments } from "../src/workspace.ts";
 import type { ChildSnapshot } from "../src/coordinator.ts";
 
@@ -182,10 +182,7 @@ test("root refusal of an adapted write remains effective and failed cd never fal
 });
 
 test("async completion wakes once; idle and parked resumes restore the same conversation", async (t) => {
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: gate, resolve: release } = deferred();
   let wakes = 0;
   let childRequests = 0;
   const contexts: unknown[] = [];
@@ -327,10 +324,7 @@ test("denying the compatibility tool prevents child admission", async (t) => {
 });
 
 test("compatibility writers overlap across workspaces alongside parent writes", async (t) => {
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: gate, resolve: release } = deferred();
   let entered = false;
   const child = controlled((context) =>
     userText(context).startsWith("WRITE")
@@ -489,10 +483,7 @@ test("compatibility model selection is exact and task files resolve in the selec
 });
 
 test("compatibility paused resume retains its generation and SDK history with one wake per window", async (t) => {
-  let release!: () => void;
-  let gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  let { promise: gate, resolve: release } = deferred();
   let entered = 0;
   let wakes = 0;
   const contexts: unknown[] = [];
@@ -571,9 +562,7 @@ test("compatibility paused resume retains its generation and SDK history with on
       );
     assert.ok(delivered, "the actual provider receives the unchanged wake-up preview");
     assert.doesNotMatch(JSON.stringify(delivered), /taskNotice|collapsed|expanded/);
-    gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    ({ promise: gate, resolve: release } = deferred());
     const resumed = await call(f, {
       action: "resume",
       id: first.id,
@@ -605,10 +594,7 @@ test("compatibility paused resume retains its generation and SDK history with on
 
 for (const background of [false, true])
   test(`compatibility ${background ? "background" : "foreground"} batch delivers one ordered paused window outcome`, async (t) => {
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: gate, resolve: release } = deferred();
     let wakes = 0;
     const f = await fixture(t, {
       tools: "default",
@@ -680,10 +666,7 @@ for (const background of [false, true])
   });
 
 test("compatibility batch writers overlap in the same cwd and report one ordered drained outcome", async (t) => {
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: gate, resolve: release } = deferred();
   let entered = false;
   const f = await fixture(t, {
     tools: "default",

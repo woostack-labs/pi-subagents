@@ -11,7 +11,7 @@ import {
   type FauxResponseFactory,
   type JsonObject,
 } from "@earendil-works/pi-ai";
-import { fixture, messageText, eventually } from "./fixtures.ts";
+import { fixture, deferred, messageText, eventually } from "./fixtures.ts";
 
 const response: FauxResponseFactory = (context) => {
   if (context.messages.findLast((message) => message.role !== "system")?.role === "toolResult")
@@ -186,10 +186,7 @@ test(
   "cancellation of a real sandbox drains root hooks before releasing capacity",
   { timeout: 10000 },
   async (t) => {
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: gate, resolve: release } = deferred();
     let entered = false;
     const f = await fixture(t, {
       speed: 0,

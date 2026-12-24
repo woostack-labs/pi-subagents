@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fauxProvider, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { fixture, messageText } from "./fixtures.ts";
+import { fixture, deferred, messageText } from "./fixtures.ts";
 import { resolveProfile } from "../src/profiles.ts";
 
 const alternate = { provider: "alternate-controlled", id: "alternative", effort: "high" as const };
@@ -364,13 +364,8 @@ test("prewalk target survives fresh-generation renewal without rearming; missing
 });
 
 test("prewalk cancellation retains capacity through real permission drain and never dispatches target", async (t) => {
-  let entered!: () => void, release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const writing = new Promise<void>((resolve) => {
-    entered = resolve;
-  });
+  const { promise: gate, resolve: release } = deferred();
+  const { promise: writing, resolve: entered } = deferred();
   const f = await fixture(t, {
     speed: 0,
     extra: (pi) => {

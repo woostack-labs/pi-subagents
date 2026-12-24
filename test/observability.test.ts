@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { createFleetProvider } from "../examples/controlled-fleet.ts";
 import { createChildWidget } from "../src/subagent-widget.ts";
 import { taskCard, transcriptLines } from "../src/task-presentation.ts";
-import { fixture, messageText, eventually } from "./fixtures.ts";
+import { fixture, deferred, messageText, eventually } from "./fixtures.ts";
 
 test(
   "real SDK concurrent readers/writer/failure feed fleet, cards and full transcripts",
@@ -129,10 +129,7 @@ test(
   "real SDK Hub stop keeps capacity occupied while draining and queue transcript empty until hook release",
   { timeout: 10000 },
   async (t) => {
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: gate, resolve: release } = deferred();
     let entered = false;
     const f = await fixture(t, {
       speed: 0,
@@ -315,10 +312,7 @@ test(
   "real SDK filtered/draining target cannot redirect pending Hub message to another running UUID",
   { timeout: 10000 },
   async (t) => {
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: gate, resolve: release } = deferred();
     let entered = 0;
     const f = await fixture(t, {
       speed: 0,

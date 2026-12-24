@@ -28,6 +28,7 @@ import { ProfileConfigDraft, type ProfileDraftOptions } from "../src/profile-con
 import { bundledProfiles } from "../src/profiles.ts";
 import { EFFORTS } from "../src/model-policy.ts";
 import { profileModelReason, type ProfileModelCatalog } from "../src/profile-model-catalog.ts";
+import { deferred } from "./fixtures.ts";
 
 const keys = {
   matches: (data: string, action: string) =>
@@ -222,13 +223,6 @@ async function inspector(
     },
     exit: () => ({ exited, result }),
   };
-}
-function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
 }
 
 test("editable Inspector commits Enter/blur once to original profile, native multiline submits, Escape cancels unfinished input only", async (t) => {

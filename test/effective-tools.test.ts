@@ -7,7 +7,7 @@ import {
   fauxToolCall,
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
-import { fixture, messageText, eventually } from "./fixtures.ts";
+import { fixture, deferred, messageText, eventually } from "./fixtures.ts";
 import { Type } from "typebox";
 import { resolveProfile } from "../src/profiles.ts";
 import type { StartTask, ChildSnapshot } from "../src/coordinator.ts";
@@ -270,14 +270,8 @@ for (const change of ["deactivate", "replace"] as const)
     `forwarded read rechecks live ${change} authority after a held real permission hook`,
     { timeout: 10000 },
     async (t) => {
-      let release!: () => void;
-      const gate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      let markEntered!: () => void;
-      const entered = new Promise<void>((resolve) => {
-        markEntered = resolve;
-      });
+      const { promise: gate, resolve: release } = deferred();
+      const { promise: entered, resolve: markEntered } = deferred();
       let reads = 0,
         customCalls = 0;
       const f = await fixture(t, {

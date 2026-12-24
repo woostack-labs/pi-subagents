@@ -10,7 +10,7 @@ import {
   type JsonObject,
 } from "@earendil-works/pi-ai";
 import { createSyntheticSourceInfo } from "@earendil-works/pi-coding-agent";
-import { fixture, messageText, eventually } from "./fixtures.ts";
+import { fixture, deferred, messageText, eventually } from "./fixtures.ts";
 import type { ChildSnapshot } from "../src/coordinator.ts";
 
 const response: FauxResponseFactory = (context) => {
@@ -228,10 +228,7 @@ test(
   "general leaf permits sibling progress and cancellation drains a held actual SDK hook",
   { timeout: 10000 },
   async (t) => {
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: gate, resolve: release } = deferred();
     let entered = false;
     let effects = 0;
     const f = await fixture(t, {
@@ -282,10 +279,7 @@ test(
 );
 
 test("new leaf grants cannot broaden an admitted ancestor ceiling", async (t) => {
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: gate, resolve: release } = deferred();
   let entered = false;
   const f = await fixture(t, {
     speed: 0,

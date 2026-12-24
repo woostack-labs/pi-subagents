@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { fixture, messageText, eventually } from "./fixtures.ts";
+import { fixture, deferred, messageText, eventually } from "./fixtures.ts";
 import { readTaskInput } from "../src/task-input.ts";
 import { resolveProfile } from "../src/profiles.ts";
 
@@ -76,10 +76,7 @@ for (const revoked of ["read", "spawn", "both", "malformed", "control"] as const
 }
 
 async function heldFixture(t: Parameters<typeof fixture>[0]) {
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: gate, resolve: release } = deferred();
   let secretReads = 0;
   let heldReads = 0;
   t.after(release);

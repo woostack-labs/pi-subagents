@@ -7,7 +7,7 @@ import {
   fauxToolCall,
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
-import { fixture, messageText, eventually } from "./fixtures.ts";
+import { fixture, deferred, messageText, eventually } from "./fixtures.ts";
 import type { ChildSnapshot } from "../src/coordinator.ts";
 import { saveOutcomeArtifact } from "../src/outcomes.ts";
 
@@ -250,10 +250,7 @@ test("ordered root batch and nested schema submissions use independent registry 
 });
 
 test("submission while real parent permission work drains stays provisional; cancellation never forges success", async (t) => {
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: held, resolve: release } = deferred();
   let readStarted = false;
   const f = await fixture(t, {
     extra: (pi) => {
@@ -515,10 +512,7 @@ test("nested taskFile respects ancestor read grant and tool budget rather than r
 });
 
 test("submitted parent waits for nested descendant drain and subtree shutdown cannot turn it into success", async (t) => {
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: held, resolve: release } = deferred();
   let reading = false;
   const f = await fixture(t, {
     extra: (pi) => {

@@ -4,7 +4,7 @@ import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { existsSync } from "node:fs";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { fixture, messageText, eventually } from "./fixtures.ts";
+import { fixture, deferred, messageText, eventually } from "./fixtures.ts";
 import { DEFAULT_POLICY } from "../src/scheduling.ts";
 
 test("production delegated writes retain parent permission hooks", async (t) => {
@@ -78,14 +78,8 @@ for (const mode of ["batch", "separate", "workspaces"] as const)
     `three SDK writers overlap through real hooks (${mode}); parent mutations coexist`,
     { timeout: 10000 },
     async (t) => {
-      let release!: () => void;
-      const gate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      let releaseOthers!: () => void;
-      const others = new Promise<void>((resolve) => {
-        releaseOthers = resolve;
-      });
+      const { promise: gate, resolve: release } = deferred();
+      const { promise: others, resolve: releaseOthers } = deferred();
       const entered = new Set<string>();
       const f = await fixture(t, {
         speed: 0,
@@ -260,10 +254,7 @@ for (const cancellation of ["stop", "deadline"] as const)
     `concurrent sibling finishes while ${cancellation} retains only its own permit through drain`,
     { timeout: 10000 },
     async (t) => {
-      let release!: () => void;
-      const gate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
+      const { promise: gate, resolve: release } = deferred();
       let entered = false;
       const f = await fixture(t, {
         speed: 0,

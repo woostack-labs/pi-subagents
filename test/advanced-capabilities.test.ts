@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DefaultResourceLoader, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { fixture } from "./fixtures.ts";
+import { fixture, deferred } from "./fixtures.ts";
 
 test("public exact extension path executes only explicit fixture module with discovery disabled; it is trusted executable code", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "advanced-resources-"));
@@ -40,13 +40,8 @@ test("public exact extension path executes only explicit fixture module with dis
 });
 
 test("public ordinary prompt rejects active-session side turn; steering is not ephemeral transcript-free probing", async (t) => {
-  let entered!: () => void, release!: () => void;
-  const active = new Promise<void>((resolve) => {
-    entered = resolve;
-  });
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: active, resolve: entered } = deferred();
+  const { promise: gate, resolve: release } = deferred();
   const f = await fixture(t, {
     speed: 0,
     response: (context) =>

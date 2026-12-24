@@ -16,7 +16,7 @@ import {
 import { join } from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
 import { Type } from "typebox";
-import { fixture } from "./fixtures.ts";
+import { fixture, deferred } from "./fixtures.ts";
 
 // Feasibility checkpoint: real SDK boundary dispatch, not a replacement agent loop.
 for (const failure of ["insufficient_quota", "503 Service Unavailable"]) {
@@ -218,10 +218,7 @@ test("SDK cancellation during native retry backoff never dispatches another atte
     }),
   });
   t.after(() => session.dispose());
-  let backoff!: () => void;
-  const started = new Promise<void>((resolve) => {
-    backoff = resolve;
-  });
+  const { promise: started, resolve: backoff } = deferred();
   session.subscribe((event) => {
     if (event.type === "auto_retry_start") backoff();
   });
@@ -244,10 +241,7 @@ test("SDK quota boundary backoff needs an owner cancellation signal; abort suppr
     fauxAssistantMessage("must not dispatch"),
   ]);
   const owner = new AbortController();
-  let entered!: () => void;
-  const boundary = new Promise<void>((resolve) => {
-    entered = resolve;
-  });
+  const { promise: boundary, resolve: entered } = deferred();
   let boundaries = 0;
   const loader = new DefaultResourceLoader({
     cwd: root,

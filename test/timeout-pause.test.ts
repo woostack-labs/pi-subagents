@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { fixture, messageText, eventually } from "./fixtures.ts";
+import { fixture, deferred, messageText, eventually } from "./fixtures.ts";
 import { Type } from "typebox";
 import { ModelRegistry } from "@earendil-works/pi-coding-agent";
 import { DEFAULT_POLICY } from "../src/scheduling.ts";
@@ -15,14 +15,8 @@ test(
   "deadline windows preserve the actual SDK context and cumulative counters; duplicate resumes refuse",
   { timeout: 10000 },
   async (t) => {
-    let release!: () => void;
-    let markEntered!: () => void;
-    const entered = new Promise<void>((resolve) => {
-      markEntered = resolve;
-    });
-    let gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: entered, resolve: markEntered } = deferred();
+    let { promise: gate, resolve: release } = deferred();
     const requests: unknown[] = [];
     const f = await fixture(t, {
       speed: 0,
@@ -127,14 +121,8 @@ test(
   "default policy never pauses for elapsed time; tasks may set a cap but cannot broaden an operator cap",
   { timeout: 10000 },
   async (t) => {
-    let release!: () => void;
-    let markEntered!: () => void;
-    const entered = new Promise<void>((resolve) => {
-      markEntered = resolve;
-    });
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: entered, resolve: markEntered } = deferred();
+    const { promise: gate, resolve: release } = deferred();
     const f = await fixture(t, {
       speed: 0,
       extra: (pi) => {
@@ -223,10 +211,7 @@ test(
   "repeat pause/resume windows retain requests/tools and waiters bind to each window",
   { timeout: 10000 },
   async (t) => {
-    let release!: () => void;
-    let gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    let { promise: gate, resolve: release } = deferred();
     let entered = 0;
     const contexts: unknown[] = [];
     const f = await fixture(t, {
@@ -266,9 +251,7 @@ test(
       assert.equal(paused.telemetry.requests, cycle);
       assert.equal(paused.toolCalls, cycle);
       assert.equal(paused.window, cycle);
-      gate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
+      ({ promise: gate, resolve: release } = deferred());
       await f.coordinator.resume(ref, cycle === 2 ? "finish" : "again");
     }
     const final = await f.coordinator.wait(ref);
@@ -286,14 +269,8 @@ test(
   "parent deadline preserves active subtree; children require explicit resume after the exact parent",
   { timeout: 10000 },
   async (t) => {
-    let releaseChild!: () => void;
-    let releaseParent!: () => void;
-    const childGate = new Promise<void>((resolve) => {
-      releaseChild = resolve;
-    });
-    const parentGate = new Promise<void>((resolve) => {
-      releaseParent = resolve;
-    });
+    const { promise: childGate, resolve: releaseChild } = deferred();
+    const { promise: parentGate, resolve: releaseParent } = deferred();
     const contexts: unknown[] = [];
     let parentHolding = false;
     const f = await fixture(t, {
@@ -420,14 +397,8 @@ test(
   "queue pauses without a session; continuation starts original assignment and shutdown disposes retained work",
   { timeout: 10000 },
   async (t) => {
-    let release!: () => void;
-    let markEntered!: () => void;
-    const entered = new Promise<void>((resolve) => {
-      markEntered = resolve;
-    });
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: entered, resolve: markEntered } = deferred();
+    const { promise: gate, resolve: release } = deferred();
     const contexts: unknown[] = [];
     const f = await fixture(t, {
       speed: 0,
@@ -508,10 +479,7 @@ test(
   "structured submission remains provisional through pause and finalizes only on actual completion",
   { timeout: 10000 },
   async (t) => {
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: gate, resolve: release } = deferred();
     const f = await fixture(t, {
       speed: 0,
       extra: (pi) => {
@@ -603,11 +571,8 @@ test(
 );
 
 test("paused continuation respects capacity-bound FIFO and rejects queue overflow atomically", async (t) => {
-  let release!: () => void;
   let entered = false;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: gate, resolve: release } = deferred();
   const f = await fixture(t, {
     speed: 0,
     extra: (pi) => {
@@ -650,10 +615,7 @@ test("paused continuation respects capacity-bound FIFO and rejects queue overflo
 });
 
 test("retained sessions reject revoked leaf/auth grants before resuming and execute only after restoration", async (t) => {
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: gate, resolve: release } = deferred();
   let effects = 0;
   const f = await fixture(t, {
     tools: "default",
@@ -737,10 +699,7 @@ test("setup-paused SDK receives the original assignment on its first resumed pro
   });
   const warm = await f.direct("warm context");
   await f.coordinator.wait(warm);
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: gate, resolve: release } = deferred();
   let block = true;
   const auth = ModelRegistry.prototype.getApiKeyAndHeaders;
   t.mock.method(
@@ -773,14 +732,8 @@ test(
   "ancestor deadline waits for an independently pausing child's existing SDK drain",
   { timeout: 10000 },
   async (t) => {
-    let releaseChild!: () => void;
-    let releaseParent!: () => void;
-    let childGate = new Promise<void>((resolve) => {
-      releaseChild = resolve;
-    });
-    let parentGate = new Promise<void>((resolve) => {
-      releaseParent = resolve;
-    });
+    let { promise: childGate, resolve: releaseChild } = deferred();
+    let { promise: parentGate, resolve: releaseParent } = deferred();
     let parentHolding = false;
     let childEntered = 0;
     const contexts: unknown[] = [];
@@ -857,9 +810,7 @@ test(
       releaseChild();
       await eventually(() => latest(child).status === "paused");
       await eventually(() => parentHolding);
-      childGate = new Promise<void>((resolve) => {
-        releaseChild = resolve;
-      });
+      ({ promise: childGate, resolve: releaseChild } = deferred());
       // Root-side resume lets the child run independently of the parent's completed nested wait.
       await resume(child, "continue child");
       await eventually(() => childEntered === 2 && latest(child).status === "pausing");
@@ -890,9 +841,7 @@ test(
       assert.equal(latest(child).status, "paused");
       assert.equal(latest(child).retainedContext, true);
       // Resuming the ancestor must not implicitly resume or replace the paused child.
-      parentGate = new Promise<void>((resolve) => {
-        releaseParent = resolve;
-      });
+      ({ promise: parentGate, resolve: releaseParent } = deferred());
       await resume(parent, "hold parent again");
       assert.equal(latest(child).status, "paused");
       await resume(child, "finish child");

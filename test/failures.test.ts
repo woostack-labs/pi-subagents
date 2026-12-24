@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { fixture, messageText } from "./fixtures.ts";
+import { fixture, deferred, messageText } from "./fixtures.ts";
 
 test("SDK provider errors settle as failed once; unknown telemetry is not invented as zero", async (t) => {
   const { direct, coordinator } = await fixture(t, {
@@ -31,10 +31,7 @@ test(
   "parent abort during foreground task cancels and drains the actual child without orphan work",
   { timeout: 15000 },
   async (t) => {
-    let markStreaming!: () => void;
-    const streaming = new Promise<void>((resolve) => {
-      markStreaming = resolve;
-    });
+    const { promise: streaming, resolve: markStreaming } = deferred();
     const { session, events } = await fixture(t, {
       speed: 300,
       extra: (pi) => {
