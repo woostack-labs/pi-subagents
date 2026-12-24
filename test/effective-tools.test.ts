@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { writeFile, mkdir, readFile, access } from "node:fs/promises";
+import { writeFile, readFile, access } from "node:fs/promises";
 import { join } from "node:path";
 import {
   fauxAssistantMessage,
   fauxToolCall,
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
-import { fixture, deferred, messageText, eventually } from "./fixtures.ts";
+import { fixture, configure, deferred, messageText, eventually } from "./fixtures.ts";
 import { Type } from "typebox";
 import { resolveProfile } from "../src/profiles.ts";
 import type { StartTask, ChildSnapshot } from "../src/coordinator.ts";
@@ -118,11 +118,9 @@ for (const loadout of [
 
 test("empty effective later profile atomically rejects a batch and owned tools cannot manufacture builtin rights", async (t) => {
   const f = await fixture(t, { tools: "default", speed: 0 });
-  await mkdir(join(f.root, "operator"), { recursive: true });
-  await writeFile(
-    join(f.root, "operator", "delegation.json"),
-    JSON.stringify({ general: { tools: ["grep"], coordination: ["inbox"], spawn: ["general"] } }),
-  );
+  await configure(f.root, {
+    general: { tools: ["grep"], coordination: ["inbox"], spawn: ["general"] },
+  });
   await f.session.prompt(
     "LAUNCH " +
       JSON.stringify({
@@ -203,11 +201,7 @@ test("central direct admission requires live provenance validator and never broa
     ["read"],
     "history keeps original effective grants",
   );
-  await mkdir(join(f.root, "operator"), { recursive: true });
-  await writeFile(
-    join(f.root, "operator", "delegation.json"),
-    JSON.stringify({ scout: { tools: ["grep"] } }),
-  );
+  await configure(f.root, { scout: { tools: ["grep"] } });
   const current = await resolveProfile("scout", f.root, false);
   const count = f.coordinator.generations(first.id).length;
   await assert.rejects(
@@ -247,11 +241,7 @@ test("ordinary default nested scout inherits effective read authority; root read
       });
     },
   });
-  await mkdir(join(f.root, "operator"), { recursive: true });
-  await writeFile(
-    join(f.root, "operator", "delegation.json"),
-    JSON.stringify({ scout: { spawn: ["scout"] } }),
-  );
+  await configure(f.root, { scout: { spawn: ["scout"] } });
   await writeFile(join(f.root, "input.txt"), "never visible");
   await f.launch("nested parent", "scout", false);
   const children = [...new Map(f.events.map((event) => [event.child.id, event.child])).values()];

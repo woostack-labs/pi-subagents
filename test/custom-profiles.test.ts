@@ -4,7 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { resolveProfileCatalog, resolveProfile, intersectProfileGrants } from "../src/profiles.ts";
 import { allowsModel } from "../src/model-policy.ts";
-import { fixture, messageText } from "./fixtures.ts";
+import { fixture, configure, messageText } from "./fixtures.ts";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 
 const custom = {
@@ -129,12 +129,8 @@ test("custom names, explicit fields, memberships, collisions and local authority
 
 test("untrusted config is ignored and local inherited physical selection is checked at real admission", async (t) => {
   const f = await fixture(t);
-  await mkdir(join(f.root, "operator"), { recursive: true });
   await mkdir(join(f.root, ".pi"), { recursive: true });
-  await writeFile(
-    join(f.root, "operator", "delegation.json"),
-    JSON.stringify({ scout: { models: [a] }, projectRoleCeilings: ["scout"] }),
-  );
+  await configure(f.root, { scout: { models: [a] }, projectRoleCeilings: ["scout"] });
   await writeFile(
     join(f.root, ".pi", "delegation.json"),
     JSON.stringify({ customProfiles: { local: { ...custom, ceiling: "scout" } } }),
@@ -159,9 +155,6 @@ test("both native tools discover fresh custom roles and reject a later unknown b
       return fauxAssistantMessage("done");
     },
   });
-  await mkdir(join(f.root, "operator"), { recursive: true });
-  const configure = (customProfiles: unknown) =>
-    writeFile(join(f.root, "operator", "delegation.json"), JSON.stringify({ customProfiles }));
   const call = async (tool: string, args: unknown) => {
     await f.session.prompt("CALL " + JSON.stringify({ tool, args }));
     const result = f.session.messages.findLast(
@@ -170,7 +163,7 @@ test("both native tools discover fresh custom roles and reject a later unknown b
     assert.ok(result?.role === "toolResult");
     return result;
   };
-  await configure({ audit: custom });
+  await configure(f.root, { customProfiles: { audit: custom } });
   for (const tool of ["delegate_task", "subagent"]) {
     const args =
       tool === "subagent"
@@ -191,7 +184,7 @@ test("both native tools discover fresh custom roles and reject a later unknown b
     assert.equal(bad.isError, true);
     assert.equal(f.events.length, before);
   }
-  await configure({ fresh: custom });
+  await configure(f.root, { customProfiles: { fresh: custom } });
   const discovery = await call("subagent", { action: "agents" });
   assert.ok(
     (discovery.details as { agents: { name: string }[] }).agents.some((p) => p.name === "fresh"),
@@ -203,6 +196,8 @@ test("both native tools discover fresh custom roles and reject a later unknown b
 
 test("custom spawn names need explicit admitted grants and fresh policy keeps revocation effective", async (t) => {
   const f = await fixture(t, { speed: 1 });
+  // Not the shared configure(): it runs mkdir before each write, which here moves the write to
+  // the moment a running child reads the file.
   await mkdir(join(f.root, "operator"), { recursive: true });
   const path = join(f.root, "operator", "delegation.json");
   const configure = (spawn: string[]) =>

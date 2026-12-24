@@ -9,6 +9,7 @@ import { profileOverview, profileOverviewValue } from "../src/profile-overview.t
 import { createProfileViewer } from "../src/profile-viewer.ts";
 import { bundledProfiles, resolvedProfiles } from "../src/profiles.ts";
 import extension from "../src/pi-extended-subagents.ts";
+import { configure } from "./fixtures.ts";
 import {
   loadSkills,
   type ExtensionAPI,
@@ -56,18 +57,15 @@ test("resolved command uses operator/trusted project settings and preserves non-
       includeDefaults: false,
     });
     assert.equal(skills.length, 1);
-    await writeFile(
-      join(root, "operator", "delegation.json"),
-      JSON.stringify({
-        scout: {
-          description: "operator description",
-          prompt: "operator prompt",
-          tools: ["read"],
-          spawn: ["review"],
-          coordination: ["message"],
-        },
-      }),
-    );
+    await configure(root, {
+      scout: {
+        description: "operator description",
+        prompt: "operator prompt",
+        tools: ["read"],
+        spawn: ["review"],
+        coordination: ["message"],
+      },
+    });
     await writeFile(
       join(root, ".pi", "delegation.json"),
       JSON.stringify({

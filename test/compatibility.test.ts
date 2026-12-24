@@ -9,7 +9,7 @@ import {
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
 import { CustomMessageComponent, initTheme, convertToLlm } from "@earendil-works/pi-coding-agent";
-import { fixture, deferred, messageText, eventually } from "./fixtures.ts";
+import { fixture, configure, deferred, messageText, eventually } from "./fixtures.ts";
 import { workspaceArguments } from "../src/workspace.ts";
 import type { ChildSnapshot } from "../src/coordinator.ts";
 
@@ -406,11 +406,9 @@ test("explicitly granted nested delegation inherits the immediate parent's works
       return fauxAssistantMessage("done");
     }),
   });
-  await mkdir(join(f.root, "operator"), { recursive: true });
-  await writeFile(
-    join(f.root, "operator", "delegation.json"),
-    JSON.stringify({ general: { tools: ["read", "grep", "find", "ls"], spawn: ["general"] } }),
-  );
+  await configure(f.root, {
+    general: { tools: ["read", "grep", "find", "ls"], spawn: ["general"] },
+  });
   const cwd = join(f.root, "nested-lane");
   await mkdir(cwd);
   await writeFile(join(cwd, "input.txt"), "nested lane payload");
@@ -440,13 +438,9 @@ test("compatibility model selection is exact and task files resolve in the selec
         : compatibleResponse(context, ...rest),
   });
   const model = f.model.getModel();
-  await mkdir(join(f.root, "operator"), { recursive: true });
-  await writeFile(
-    join(f.root, "operator", "delegation.json"),
-    JSON.stringify({
-      scout: { models: [{ provider: model.provider, id: model.id, effort: "off" }] },
-    }),
-  );
+  await configure(f.root, {
+    scout: { models: [{ provider: model.provider, id: model.id, effort: "off" }] },
+  });
   const result = await call(f, {
     agent: "scout",
     task: "exact",

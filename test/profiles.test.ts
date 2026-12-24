@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { resolveProfile } from "../src/profiles.ts";
 import { parentModelRuntime } from "../src/model-adapter.ts";
-import { fixture } from "./fixtures.ts";
+import { fixture, configure } from "./fixtures.ts";
 import { ModelRegistry } from "@earendil-works/pi-coding-agent";
 
 test("explicit profiles deny missing/unsupported/broadened grants; project can only narrow operator authority", async (t) => {
@@ -34,7 +34,7 @@ test("explicit profiles deny missing/unsupported/broadened grants; project can o
     { model: "different" },
     { skills: ["relative.md"] },
   ]) {
-    await writeFile(join(operator, "delegation.json"), JSON.stringify({ general: invalid }));
+    await configure(root, { general: invalid });
     await assert.rejects(resolve(), /broaden|Unsupported|mint/);
   }
   const skill = join(root, "SKILL.md");
@@ -42,10 +42,7 @@ test("explicit profiles deny missing/unsupported/broadened grants; project can o
     skill,
     "---\nname: selected\ndescription: Explicitly selected fixture skill\n---\nOnly selected content.",
   );
-  await writeFile(
-    join(operator, "delegation.json"),
-    JSON.stringify({ general: { tools: ["read", "grep"], skills: [skill] } }),
-  );
+  await configure(root, { general: { tools: ["read", "grep"], skills: [skill] } });
   await writeFile(
     join(project, "delegation.json"),
     JSON.stringify({
@@ -71,10 +68,7 @@ test("explicit profiles deny missing/unsupported/broadened grants; project can o
     JSON.stringify({ general: { skills: [join(root, "ambient.md")] } }),
   );
   await assert.rejects(resolve(), /mint/);
-  await writeFile(
-    join(operator, "delegation.json"),
-    JSON.stringify({ general: { skills: [join(root, "missing.md")] } }),
-  );
+  await configure(root, { general: { skills: [join(root, "missing.md")] } });
   await assert.rejects(resolve("general", false), /ENOENT/);
 });
 
@@ -116,16 +110,13 @@ test("only operator can mint recursive role grants; project may remove but never
     JSON.stringify({ general: { spawn: ["scout"] } }),
   );
   assert.deepEqual((await resolve()).profile.spawn, ["scout"]);
-  await writeFile(
-    join(operator, "delegation.json"),
-    JSON.stringify({ general: { spawn: ["scout"] } }),
-  );
+  await configure(root, { general: { spawn: ["scout"] } });
   await writeFile(
     join(project, "delegation.json"),
     JSON.stringify({ general: { spawn: ["review"] } }),
   );
   await assert.rejects(resolve(), /mint spawn grants/);
-  await writeFile(join(operator, "delegation.json"), JSON.stringify({ general: { spawn: [] } }));
+  await configure(root, { general: { spawn: [] } });
   await writeFile(
     join(project, "delegation.json"),
     JSON.stringify({ general: { spawn: ["scout"] } }),
@@ -136,14 +127,11 @@ test("only operator can mint recursive role grants; project may remove but never
     JSON.stringify({ general: { spawn: ["general"] } }),
   );
   await assert.rejects(resolve(), /mint spawn grants/);
-  await writeFile(
-    join(operator, "delegation.json"),
-    JSON.stringify({ general: { spawn: ["general"] } }),
-  );
+  await configure(root, { general: { spawn: ["general"] } });
   assert.deepEqual((await resolve()).profile.spawn, ["general"]);
   await writeFile(join(project, "delegation.json"), JSON.stringify({ general: { spawn: [] } }));
   assert.deepEqual((await resolve()).profile.spawn, []);
-  await writeFile(join(operator, "delegation.json"), JSON.stringify({ general: { spawn: [] } }));
+  await configure(root, { general: { spawn: [] } });
   await writeFile(
     join(project, "delegation.json"),
     JSON.stringify({ general: { spawn: ["general"] } }),
@@ -153,13 +141,8 @@ test("only operator can mint recursive role grants; project may remove but never
 
 test("restricted general leaf grants are operator-owned; project narrowing and renewal intersection cannot mint them", async (t) => {
   const { root } = await fixture(t, { speed: 0 });
-  const operator = join(root, "operator");
-  await mkdir(operator, { recursive: true });
   await mkdir(join(root, ".pi"));
-  await writeFile(
-    join(operator, "delegation.json"),
-    JSON.stringify({ general: { leafTools: ["reviewed"] } }),
-  );
+  await configure(root, { general: { leafTools: ["reviewed"] } });
   await writeFile(
     join(root, ".pi", "delegation.json"),
     JSON.stringify({ general: { leafTools: [] } }),
@@ -171,18 +154,12 @@ test("restricted general leaf grants are operator-owned; project narrowing and r
     JSON.stringify({ general: { leafTools: ["other"] } }),
   );
   await assert.rejects(resolveProfile("general", root, true), /mint leaf/);
-  await writeFile(
-    join(operator, "delegation.json"),
-    JSON.stringify({ scout: { leafTools: ["reviewed"] } }),
-  );
+  await configure(root, { scout: { leafTools: ["reviewed"] } });
   await assert.rejects(resolveProfile("scout", root, false), /mint leaf/);
   const { intersectProfileGrants } = await import("../src/profiles.ts");
   // Catalog validation rejects invalid sibling definitions too.
   await assert.rejects(resolveProfile("general", root, false), /mint leaf/);
-  await writeFile(
-    join(operator, "delegation.json"),
-    JSON.stringify({ general: { leafTools: ["reviewed"] } }),
-  );
+  await configure(root, { general: { leafTools: ["reviewed"] } });
   const profile = (await resolveProfile("general", root, false)).profile;
   assert.deepEqual(
     intersectProfileGrants({ ...profile, leafTools: ["new"] }, { ...profile, leafTools: [] })

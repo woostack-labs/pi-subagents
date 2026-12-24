@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs, { mkdir, readFile, writeFile, unlink } from "node:fs/promises";
+import fs, { readFile, writeFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import {
   fauxAssistantMessage,
@@ -9,7 +9,7 @@ import {
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
 import { ModelRegistry, SessionManager } from "@earendil-works/pi-coding-agent";
-import { fixture, deferred, messageText, eventually } from "./fixtures.ts";
+import { fixture, configure, deferred, messageText, eventually } from "./fixtures.ts";
 
 const latestUser = (context: Parameters<FauxResponseFactory>[0]) =>
   messageText(context.messages.filter((message) => message.role === "user").at(-1));
@@ -71,15 +71,11 @@ test("completed resume rejects revoked policy and unavailable state atomically, 
   await f.coordinator.wait(ref);
   const original = f.coordinator.snapshot(ref);
   const count = f.events.length;
-  await mkdir(join(f.root, "operator"), { recursive: true });
-  await writeFile(
-    join(f.root, "operator", "delegation.json"),
-    JSON.stringify({ general: { tools: ["read"] } }),
-  );
+  await configure(f.root, { general: { tools: ["read"] } });
   await assert.rejects(f.coordinator.resume(ref, "continue"), /grant revoked/);
   assert.deepEqual(f.coordinator.snapshot(ref), original);
   assert.equal(f.events.length, count);
-  await writeFile(join(f.root, "operator", "delegation.json"), "{}");
+  await configure(f.root, {});
   // Fault injection: loss of the canonical manager must not degrade into fresh context.
   const entry = (
     f.coordinator as unknown as { entries: Map<string, { sessionManager?: unknown }> }
@@ -320,11 +316,7 @@ test("completed restoration keeps the handed-off model, original system context 
     effort: "off",
   };
   const target = { provider: "resume-target", id: "target", effort: "off" };
-  await mkdir(join(f.root, "operator"), { recursive: true });
-  await writeFile(
-    join(f.root, "operator", "delegation.json"),
-    JSON.stringify({ implementation: { models: [source, target], prewalk: target } }),
-  );
+  await configure(f.root, { implementation: { models: [source, target], prewalk: target } });
   const ref = await f.direct("plan and implement", "implementation");
   const first = await f.coordinator.wait(ref);
   assert.equal(first.prewalk?.status, "handed-off");
@@ -397,11 +389,7 @@ test("successful children resume only explicitly under the exact active parent; 
     parentState.generation++;
     await assert.rejects(f.coordinator.resume(child, "wrong parent generation"), /stale/);
     parentState.generation--;
-    await mkdir(join(f.root, "operator"), { recursive: true });
-    await writeFile(
-      join(f.root, "operator", "delegation.json"),
-      JSON.stringify({ general: { spawn: [] } }),
-    );
+    await configure(f.root, { general: { spawn: [] } });
     await assert.rejects(f.coordinator.resume(child, "revoked lineage"), /spawn role revoked/);
   } finally {
     release();

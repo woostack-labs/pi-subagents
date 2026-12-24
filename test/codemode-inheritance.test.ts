@@ -11,7 +11,7 @@ import {
   type FauxResponseFactory,
   type JsonObject,
 } from "@earendil-works/pi-ai";
-import { fixture, deferred, messageText, eventually } from "./fixtures.ts";
+import { fixture, configure, deferred, messageText, eventually } from "./fixtures.ts";
 
 const response: FauxResponseFactory = (context) => {
   if (context.messages.findLast((message) => message.role !== "system")?.role === "toolResult")
@@ -247,11 +247,7 @@ for (const revoke of ["builtin", "profile", "codemode"])
         createCodemodeExtension()(pi);
         pi.on("tool_result", async (event) => {
           if (event.toolName !== "read" || !String(event.input.path).endsWith("input.txt")) return;
-          if (revoke === "profile")
-            await writeFile(
-              join(root, "operator", "delegation.json"),
-              JSON.stringify({ review: { tools: ["ls"] } }),
-            );
+          if (revoke === "profile") await configure(root, { review: { tools: ["ls"] } });
           else
             pi.setActiveTools(
               pi
@@ -262,7 +258,6 @@ for (const revoke of ["builtin", "profile", "codemode"])
       },
     });
     root = f.root;
-    await mkdir(join(root, "operator"), { recursive: true });
     await writeFile(join(root, "input.txt"), "one read");
     activate(f);
     const ref = await f.launch(
@@ -340,11 +335,7 @@ test("a sandbox write preserves the one-time role prewalk handoff", async (t) =>
     id: f.model.getModel().id,
     effort: "off",
   };
-  await mkdir(join(f.root, "operator"), { recursive: true });
-  await writeFile(
-    join(f.root, "operator", "delegation.json"),
-    JSON.stringify({ implementation: { models: [source, target], prewalk: target } }),
-  );
+  await configure(f.root, { implementation: { models: [source, target], prewalk: target } });
   const ref = await f.launch(
     'await tools.write({path:"prewalk.txt",content:"sandbox edit"});',
     "implementation",
@@ -411,11 +402,7 @@ for (const mode of ["sandbox", "direct"])
         id: f.model.getModel().id,
         effort: "off",
       };
-      await mkdir(join(f.root, "operator"), { recursive: true });
-      await writeFile(
-        join(f.root, "operator", "delegation.json"),
-        JSON.stringify({ implementation: { models: [source, target], prewalk: target } }),
-      );
+      await configure(f.root, { implementation: { models: [source, target], prewalk: target } });
       const ref = await f.launch(assignment, "implementation", false);
       const state = final(f, ref.id);
       assert.equal(state.status, "settled");

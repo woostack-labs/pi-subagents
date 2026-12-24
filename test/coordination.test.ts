@@ -8,7 +8,7 @@ import {
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
 import { ModelRegistry } from "@earendil-works/pi-coding-agent";
-import { fixture, deferred, messageText, eventually } from "./fixtures.ts";
+import { fixture, configure, deferred, messageText, eventually } from "./fixtures.ts";
 import type { ChildRef, ChildSnapshot } from "../src/coordinator.ts";
 import { resolveProfile } from "../src/profiles.ts";
 import { DEFAULT_POLICY } from "../src/scheduling.ts";
@@ -75,10 +75,6 @@ const response: FauxResponseFactory = (context) => {
   return fauxAssistantMessage("completed " + current);
 };
 type F = Awaited<ReturnType<typeof fixture>>;
-async function config(f: F, value: object) {
-  await mkdir(join(f.root, "operator"), { recursive: true });
-  await writeFile(join(f.root, "operator", "delegation.json"), JSON.stringify(value));
-}
 async function control(f: F, args: object) {
   const input = args as { target?: ChildRef };
   await f.session.prompt(
@@ -119,7 +115,7 @@ test("real SDK root/child inbox wait and authenticated sender visibility; defaul
     await readFile((await final(f, denied)).transcript!, "utf8"),
     /not found|Unknown tool/i,
   );
-  await config(f, { general: { coordination: ["message", "wait", "inbox"] } });
+  await configure(f.root, { general: { coordination: ["message", "wait", "inbox"] } });
   const recipient = await f.launch("receive");
   await eventually(() =>
     f.events.some(
@@ -177,7 +173,7 @@ test("operator/project/request coordination grants only narrow, including descen
     resolveProfile("general", f.root, true, join(f.root, "operator")),
     /mint coordination/,
   );
-  await config(f, { general: { coordination: ["message", "wait"] } });
+  await configure(f.root, { general: { coordination: ["message", "wait"] } });
   assert.deepEqual(
     (await resolveProfile("general", f.root, true, join(f.root, "operator"))).profile.coordination,
     ["message"],
@@ -186,7 +182,7 @@ test("operator/project/request coordination grants only narrow, including descen
     'LAUNCH {"assignment":"no grants","profile":"general","coordination":["inbox"]}',
   );
   assert.equal(f.events.length, 0);
-  await config(f, { general: { coordination: ["message"], spawn: ["general"] } });
+  await configure(f.root, { general: { coordination: ["message"], spawn: ["general"] } });
   await f.session.prompt(
     'LAUNCH {"assignment":"nested","profile":"general","coordination":[],"background":false}',
   );
@@ -205,11 +201,11 @@ test("followup adopts a newly configured deadline over a disabled one and keeps 
   await f.session.prompt('LAUNCH {"assignment":"first","profile":"general","background":false}');
   const first = f.events.filter((event) => event.child.disposed).at(-1)!.child;
   assert.equal(first.limits.deadlineMs, 0);
-  await config(f, { scheduling: { deadlineMs: 60000 } });
+  await configure(f.root, { scheduling: { deadlineMs: 60000 } });
   const second = await renew(first, "capped");
   assert.equal(second.generation, 2);
   assert.equal(second.limits.deadlineMs, 60000);
-  await config(f, {});
+  await configure(f.root, {});
   const third = await renew(second, "still capped");
   assert.equal(third.generation, 3);
   assert.equal(third.limits.deadlineMs, 60000);
@@ -217,7 +213,7 @@ test("followup adopts a newly configured deadline over a disabled one and keeps 
 
 test("idle followup and park/revive use monotonic fresh generations, immutable artifacts and fresh submissions", async (t) => {
   const f = await fixture(t, { speed: 0, response });
-  await config(f, { general: { coordination: ["inbox"] } });
+  await configure(f.root, { general: { coordination: ["inbox"] } });
   await f.session.prompt(
     'LAUNCH {"assignment":"submit","profile":"general","resultSchema":{"type":"integer"},"background":false}',
   );
@@ -248,7 +244,7 @@ test("idle followup and park/revive use monotonic fresh generations, immutable a
     true,
   );
   assert.equal((await control(f, { action: "park", target: second })).isError, false);
-  await config(f, { general: { tools: ["read"], coordination: [] } });
+  await configure(f.root, { general: { tools: ["read"], coordination: [] } });
   const revived = await control(f, { action: "revive", target: second, assignment: "submit" });
   assert.equal(revived.isError, false);
   const third = await final(f, revived.details as ChildSnapshot);
@@ -268,7 +264,7 @@ test("idle followup and park/revive use monotonic fresh generations, immutable a
 
 test("renewal queues behind older admissions without changing identity listing order", async (t) => {
   const f = await fixture(t, { speed: 0, response });
-  await config(f, {
+  await configure(f.root, {
     scheduling: { concurrency: 1, queue: 2 },
     general: { coordination: ["wait"] },
   });
@@ -406,7 +402,9 @@ for (const mode of ["steer", "followUp"] as const)
 test("actual running identities reject self/cycle/queued waits and stop wakes a retained-permit waiter", async (t) => {
   const f = await fixture(t, { speed: 100 });
   f.coordinator.configure({ ...DEFAULT_POLICY, concurrency: 2 });
-  await config(f, { general: { tools: ["read"], coordination: ["wait", "message", "inbox"] } });
+  await configure(f.root, {
+    general: { tools: ["read"], coordination: ["wait", "message", "inbox"] },
+  });
   const a = await f.direct("a".repeat(2000));
   const b = await f.direct("b".repeat(2000));
   const c = await f.direct("queued");
@@ -498,7 +496,7 @@ test("bounded mailbox/input/retention with actual running SDK recipient", async 
       });
     },
   });
-  await config(f, { general: { coordination: ["inbox", "wait", "message"] } });
+  await configure(f.root, { general: { coordination: ["inbox", "wait", "message"] } });
   try {
     const child = await f.direct("held");
     await entry;
@@ -572,7 +570,7 @@ test("descendant followup/revival retains exact live parent generation, consumes
       });
     },
   });
-  await config(f, {
+  await configure(f.root, {
     scheduling: { concurrency: 2, spawns: 2 },
     general: { tools: ["read", "grep", "find", "ls"], spawn: ["general"], coordination: ["wait"] },
   });
@@ -604,7 +602,7 @@ test("descendant followup/revival retains exact live parent generation, consumes
       0,
     );
     await control(f, { action: "stop", target: blocker });
-    await config(f, {
+    await configure(f.root, {
       scheduling: { concurrency: 2, spawns: 2 },
       general: { spawn: [], coordination: ["wait"] },
     });
@@ -615,7 +613,7 @@ test("descendant followup/revival retains exact live parent generation, consumes
     });
     assert.equal(revoked.isError, true);
     assert.match(JSON.stringify(revoked), /Current ancestor spawn role denied/);
-    await config(f, {
+    await configure(f.root, {
       scheduling: { concurrency: 2, spawns: 2 },
       general: { spawn: ["general"], tools: ["grep"], coordination: [] },
     });
@@ -672,7 +670,7 @@ test("reload drains a real waiting child and clears parked presence with no old-
   const f = await fixture(t, { speed: 0, response });
   const idle = await final(f, await f.launch("idle", "general", false));
   await control(f, { action: "park", target: idle });
-  await config(f, { general: { coordination: ["wait"] } });
+  await configure(f.root, { general: { coordination: ["wait"] } });
   const child = await f.launch("receive");
   await eventually(() =>
     f.events.some(
@@ -739,7 +737,7 @@ test("real grandchild cannot message unrelated family, wait on ancestor, or read
     return response(context, ...rest);
   };
   f = await fixture(t, { speed: 0, response: scripted });
-  await config(f, {
+  await configure(f.root, {
     scheduling: { concurrency: 3 },
     general: {
       tools: ["read", "grep", "find", "ls"],
