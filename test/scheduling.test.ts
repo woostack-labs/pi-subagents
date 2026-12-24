@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile, readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { fixture, configure, messageText, eventually } from "./fixtures.ts";
+import { fixture, configure, launchReply, messageText, eventually } from "./fixtures.ts";
 import {
   DEFAULT_POLICY,
   narrowLimits,
@@ -251,9 +251,7 @@ test("SDK batch queues FIFO at bounded concurrency, cancels before setup, preser
       if (text.startsWith("LAUNCH "))
         return context.messages.at(-1)?.role === "toolResult"
           ? fauxAssistantMessage("parent done")
-          : fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
-              stopReason: "toolUse",
-            });
+          : launchReply(text);
       return text === "fail"
         ? fauxAssistantMessage("", { stopReason: "error", errorMessage: "selected failure" })
         : fauxAssistantMessage(text);
@@ -474,9 +472,7 @@ test("execution deadlines pause; direct request and executable-tool limits cance
           if (text.startsWith("LAUNCH "))
             return context.messages.at(-1)?.role === "toolResult"
               ? fauxAssistantMessage("parent done")
-              : fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
-                  stopReason: "toolUse",
-                });
+              : launchReply(text);
           return limit === "deadlineMs"
             ? fauxAssistantMessage("long response ".repeat(100))
             : fauxAssistantMessage(fauxToolCall("read", { path: "missing.txt" }), {
@@ -576,10 +572,7 @@ test("explicitly authorized writer-under-writer nesting uses immediate capacity 
     response: (context) => {
       const text = userText(context);
       if (context.messages.at(-1)?.role === "toolResult") return fauxAssistantMessage("done");
-      if (text.startsWith("LAUNCH "))
-        return fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
-          stopReason: "toolUse",
-        });
+      if (text.startsWith("LAUNCH ")) return launchReply(text);
       return fauxAssistantMessage(
         fauxToolCall(
           text === "parent writer" ? "delegate_task" : "write",

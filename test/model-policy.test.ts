@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fauxProvider, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { fixture, configure, deferred, messageText } from "./fixtures.ts";
+import { fixture, configure, deferred, launchReply, messageText } from "./fixtures.ts";
 import { resolveProfile } from "../src/profiles.ts";
 
 const alternate = { provider: "alternate-controlled", id: "alternative", effort: "high" as const };
@@ -133,9 +133,7 @@ test("prewalk same SDK session switches once after completed write; direct reque
       if (text.startsWith("LAUNCH "))
         return context.messages.at(-1)?.role === "toolResult"
           ? fauxAssistantMessage("done")
-          : fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
-              stopReason: "toolUse",
-            });
+          : launchReply(text);
       return fauxAssistantMessage(
         fauxToolCall("write", { path: "prewalk.txt", content: "planning model wrote" }),
         { stopReason: "toolUse" },
@@ -201,10 +199,7 @@ test("live operator revocation before continuation denies the next direct dispat
       const user = context.messages.findLast((message) => message.role === "user");
       const text = messageText(user);
       if (context.messages.at(-1)?.role === "toolResult") return fauxAssistantMessage("done");
-      if (text.startsWith("LAUNCH "))
-        return fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
-          stopReason: "toolUse",
-        });
+      if (text.startsWith("LAUNCH ")) return launchReply(text);
       return fauxAssistantMessage(fauxToolCall("read", { path: "denied.txt" }), {
         stopReason: "toolUse",
       });
@@ -239,10 +234,7 @@ test("request-narrowed ancestor allowlist denies otherwise operator-granted desc
       if (context.messages.at(-1)?.role === "toolResult") return fauxAssistantMessage("observed");
       const user = context.messages.findLast((message) => message.role === "user");
       const text = messageText(user);
-      if (text.startsWith("LAUNCH "))
-        return fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
-          stopReason: "toolUse",
-        });
+      if (text.startsWith("LAUNCH ")) return launchReply(text);
       return fauxAssistantMessage(
         fauxToolCall("delegate_task", {
           profile: "general",
@@ -287,10 +279,7 @@ test("prewalk target survives fresh-generation renewal without rearming; missing
       if (context.messages.at(-1)?.role === "toolResult") return fauxAssistantMessage("observed");
       const user = context.messages.findLast((message) => message.role === "user");
       const text = messageText(user);
-      if (text.startsWith("LAUNCH "))
-        return fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
-          stopReason: "toolUse",
-        });
+      if (text.startsWith("LAUNCH ")) return launchReply(text);
       if (text.startsWith("COORD "))
         return fauxAssistantMessage(
           fauxToolCall("delegate_coordinate", JSON.parse(text.slice(6))),
@@ -377,10 +366,7 @@ test("prewalk cancellation retains capacity through real permission drain and ne
       if (context.messages.at(-1)?.role === "toolResult") return fauxAssistantMessage("done");
       const user = context.messages.findLast((message) => message.role === "user");
       const text = messageText(user);
-      if (text.startsWith("LAUNCH "))
-        return fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
-          stopReason: "toolUse",
-        });
+      if (text.startsWith("LAUNCH ")) return launchReply(text);
       return fauxAssistantMessage(
         fauxToolCall("write", { path: "cancelled.txt", content: "must not write" }),
         { stopReason: "toolUse" },
@@ -536,9 +522,7 @@ test("revoking prewalk while its write permission runs prevents handoff even if 
       const user = context.messages.findLast((message) => message.role === "user");
       const text = messageText(user);
       return text.startsWith("LAUNCH ")
-        ? fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
-            stopReason: "toolUse",
-          })
+        ? launchReply(text)
         : fauxAssistantMessage(fauxToolCall("write", { path: "revoked.txt", content: "denied" }), {
             stopReason: "toolUse",
           });
@@ -570,10 +554,7 @@ test("explicit exact assignment suppresses inherited prewalk and remains pinned 
       if (context.messages.at(-1)?.role === "toolResult") return fauxAssistantMessage("observed");
       const user = context.messages.findLast((message) => message.role === "user");
       const text = messageText(user);
-      if (text.startsWith("LAUNCH "))
-        return fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
-          stopReason: "toolUse",
-        });
+      if (text.startsWith("LAUNCH ")) return launchReply(text);
       if (text.startsWith("COORD "))
         return fauxAssistantMessage(
           fauxToolCall("delegate_coordinate", JSON.parse(text.slice(6))),

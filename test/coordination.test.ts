@@ -8,7 +8,7 @@ import {
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
 import { ModelRegistry } from "@earendil-works/pi-coding-agent";
-import { fixture, configure, deferred, messageText, eventually } from "./fixtures.ts";
+import { fixture, configure, deferred, launchReply, messageText, eventually } from "./fixtures.ts";
 import type { ChildRef, ChildSnapshot } from "../src/coordinator.ts";
 import { resolveProfile } from "../src/profiles.ts";
 import { DEFAULT_POLICY } from "../src/scheduling.ts";
@@ -24,10 +24,7 @@ const response: FauxResponseFactory = (context) => {
     return fauxAssistantMessage("recipient model saw " + current);
   if (last?.role === "toolResult")
     return fauxAssistantMessage("tool observed " + JSON.stringify(last));
-  if (current.startsWith("LAUNCH "))
-    return fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(current.slice(7))), {
-      stopReason: "toolUse",
-    });
+  if (current.startsWith("LAUNCH ")) return launchReply(current);
   if (current.startsWith("COORD "))
     return fauxAssistantMessage(fauxToolCall("delegate_coordinate", JSON.parse(current.slice(6))), {
       stopReason: "toolUse",

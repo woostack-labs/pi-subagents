@@ -21,7 +21,7 @@ import {
 import { childResources } from "../src/child-execution.ts";
 import { createHub } from "../src/hub.ts";
 import { ProcessTerminal, TuiMainScreen, oklchColor, visibleWidth } from "@earendil-works/pi-tui";
-import { fixture, messageText, eventually } from "./fixtures.ts";
+import { fixture, launchReply, messageText, eventually } from "./fixtures.ts";
 
 test(
   "SDK selected parent provider streams, steers, settles and reopens transcript with explicit resources",
@@ -240,9 +240,7 @@ test("actual parent dispatched read/grep and writer edit/write retain hooks, rea
       const text = messageText(user);
       if (text.startsWith("LAUNCH ")) {
         if (last?.role === "toolResult") return fauxAssistantMessage("parent done");
-        return fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
-          stopReason: "toolUse",
-        });
+        return launchReply(text);
       }
       const results = context.messages.filter((message) => message.role === "toolResult");
       const calls = [

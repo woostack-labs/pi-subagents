@@ -4,7 +4,7 @@ import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { existsSync } from "node:fs";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { fixture, configure, deferred, messageText, eventually } from "./fixtures.ts";
+import { fixture, configure, deferred, launchReply, messageText, eventually } from "./fixtures.ts";
 import { DEFAULT_POLICY } from "../src/scheduling.ts";
 
 test("production delegated writes retain parent permission hooks", async (t) => {
@@ -20,9 +20,7 @@ test("production delegated writes retain parent permission hooks", async (t) => 
       if (text.startsWith("LAUNCH "))
         return context.messages.at(-1)?.role === "toolResult"
           ? fauxAssistantMessage("parent done")
-          : fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
-              stopReason: "toolUse",
-            });
+          : launchReply(text);
       return context.messages.at(-1)?.role === "toolResult"
         ? fauxAssistantMessage("write was denied")
         : fauxAssistantMessage(fauxToolCall("write", { path: "denied.txt", content: "no" }), {

@@ -10,7 +10,7 @@ import {
   type JsonObject,
 } from "@earendil-works/pi-ai";
 import { createSyntheticSourceInfo } from "@earendil-works/pi-coding-agent";
-import { fixture, deferred, messageText, eventually } from "./fixtures.ts";
+import { fixture, deferred, launchReply, messageText, eventually } from "./fixtures.ts";
 import type { ChildSnapshot } from "../src/coordinator.ts";
 
 const response: FauxResponseFactory = (context) => {
@@ -21,10 +21,7 @@ const response: FauxResponseFactory = (context) => {
     return fauxAssistantMessage(fauxToolCall("delegate_coordinate", JSON.parse(text.slice(6))), {
       stopReason: "toolUse",
     });
-  if (text.startsWith("LAUNCH "))
-    return fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
-      stopReason: "toolUse",
-    });
+  if (text.startsWith("LAUNCH ")) return launchReply(text);
   const calls = JSON.parse(text) as { name: string; args: JsonObject }[];
   return fauxAssistantMessage(
     calls.map((call) => fauxToolCall(call.name, call.args)),

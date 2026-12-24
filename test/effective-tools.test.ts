@@ -7,7 +7,7 @@ import {
   fauxToolCall,
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
-import { fixture, configure, deferred, messageText, eventually } from "./fixtures.ts";
+import { fixture, configure, deferred, launchReply, messageText, eventually } from "./fixtures.ts";
 import { Type } from "typebox";
 import { resolveProfile } from "../src/profiles.ts";
 import type { StartTask, ChildSnapshot } from "../src/coordinator.ts";
@@ -40,10 +40,7 @@ test("ordinary SDK default loadout delegates a two-scout background batch throug
       if (JSON.stringify(first).includes("LAUNCH ") && !text.startsWith("LAUNCH "))
         return fauxAssistantMessage("completion acknowledged");
       if (context.messages.at(-1)?.role === "toolResult") return fauxAssistantMessage("done");
-      if (text.startsWith("LAUNCH "))
-        return fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
-          stopReason: "toolUse",
-        });
+      if (text.startsWith("LAUNCH ")) return launchReply(text);
       declarations.push(
         context.messages
           .flatMap((message) => (message.role === "system" ? (message.toolsAdded ?? []) : []))
@@ -227,10 +224,7 @@ test("ordinary default nested scout inherits effective read authority; root read
     response: (context) => {
       const text = userText(context);
       if (context.messages.at(-1)?.role === "toolResult") return fauxAssistantMessage("done");
-      if (text.startsWith("LAUNCH "))
-        return fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
-          stopReason: "toolUse",
-        });
+      if (text.startsWith("LAUNCH ")) return launchReply(text);
       if (text === "nested parent")
         return fauxAssistantMessage(
           fauxToolCall("delegate_task", { profile: "scout", assignment: "leaf" }),
@@ -300,9 +294,7 @@ for (const change of ["deactivate", "replace"] as const)
           if (text.startsWith("LAUNCH "))
             return context.messages.at(-1)?.role === "toolResult"
               ? fauxAssistantMessage("background accepted")
-              : fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
-                  stopReason: "toolUse",
-                });
+              : launchReply(text);
           const results = context.messages.filter((message) => message.role === "toolResult");
           return results.length < 2
             ? fauxAssistantMessage(fauxToolCall("read", { path: "input.txt" }), {
