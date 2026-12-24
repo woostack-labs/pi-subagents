@@ -8,7 +8,7 @@ import {
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
 import { ModelRegistry } from "@earendil-works/pi-coding-agent";
-import { fixture, messageText, eventually } from "./fixtures.ts";
+import { fixture, deferred, messageText, eventually } from "./fixtures.ts";
 import type { ChildRef, ChildSnapshot } from "../src/coordinator.ts";
 import { resolveProfile } from "../src/profiles.ts";
 import { DEFAULT_POLICY } from "../src/scheduling.ts";
@@ -334,13 +334,8 @@ test("native event waits timeout/cancel/shutdown and terminal outcomes without p
 
 for (const mode of ["steer", "followUp"] as const)
   test(`real SDK ${mode} receipt is queued before transcript delivery, never model acknowledgment`, async (t) => {
-    let entered!: () => void, release!: () => void;
-    const entry = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: entry, resolve: entered } = deferred();
+    const { promise: gate, resolve: release } = deferred();
     const f = await fixture(t, {
       speed: 0,
       response,
@@ -488,13 +483,8 @@ test("concurrent real root revive calls admit only one fresh generation and reva
 });
 
 test("bounded mailbox/input/retention with actual running SDK recipient", async (t) => {
-  let entered!: () => void, release!: () => void;
-  const entry = new Promise<void>((resolve) => {
-    entered = resolve;
-  });
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: entry, resolve: entered } = deferred();
+  const { promise: gate, resolve: release } = deferred();
   const f = await fixture(t, {
     speed: 0,
     response,
@@ -551,13 +541,8 @@ test("bounded mailbox/input/retention with actual running SDK recipient", async 
 });
 
 test("descendant followup/revival retains exact live parent generation, consumes spawn budget, rejects expired ownership", async (t) => {
-  let entered!: () => void, release!: () => void;
-  const held = new Promise<void>((resolve) => {
-    entered = resolve;
-  });
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: held, resolve: entered } = deferred();
+  const { promise: gate, resolve: release } = deferred();
   const childResponse: FauxResponseFactory = (context, ...rest) => {
     if (text(context) === "parent-hold") {
       const result = context.messages.filter((message) => message.role === "toolResult");

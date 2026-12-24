@@ -228,3 +228,10 @@ export function messageText(message: Message | undefined): string {
     .map((block) => block.text)
     .join("");
 }
+export function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}

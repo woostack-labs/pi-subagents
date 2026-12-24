@@ -10,6 +10,7 @@ import {
 } from "../src/profile-autosave.ts";
 import type { ModelSelection } from "../src/model-policy.ts";
 import { ProfileConfigDraft } from "../src/profile-config.ts";
+import { deferred } from "./fixtures.ts";
 
 const a: ModelSelection = { provider: "fixture", id: "a", effort: "off" };
 const b: ModelSelection = { provider: "fixture", id: "b", effort: "high" };
@@ -30,13 +31,6 @@ const route = (
   action,
   target,
 });
-function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
 async function workspace(t: TestContext, global: unknown = {}, project: unknown = {}) {
   const root = await fs.mkdtemp(join(tmpdir(), "profile-autosave-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));

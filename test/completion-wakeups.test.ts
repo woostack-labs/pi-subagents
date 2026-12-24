@@ -7,22 +7,15 @@ import {
   fauxToolCall,
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
-import { fixture, messageText, eventually } from "./fixtures.ts";
+import { fixture, deferred, messageText, eventually } from "./fixtures.ts";
 import type { ChildSnapshot } from "../src/coordinator.ts";
 
-const gate = () => {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-};
 const userText = (message: Parameters<FauxResponseFactory>[0]["messages"][number] | undefined) =>
   message?.role === "user" ? messageText(message) : "";
 
 for (const action of ["followup", "revive", "resume"] as const) {
   test(`direct ${action} wakes idle parent with the drained returned generation`, async (t) => {
-    const drain = gate();
+    const drain = deferred();
     t.after(() => drain.resolve());
     const parentRequests: string[] = [];
     const f = await fixture(t, {
@@ -106,9 +99,9 @@ for (const action of ["followup", "revive", "resume"] as const) {
 
 for (const batch of [false, true]) {
   test(`native background ${batch ? "batch queues behind busy parent" : "single wakes idle parent"} only after all drain`, async (t) => {
-    const drains = [gate(), gate()];
-    const busy = gate();
-    const busyEntered = gate();
+    const drains = [deferred(), deferred()];
+    const busy = deferred();
+    const busyEntered = deferred();
     t.after(() => {
       drains.forEach((d) => d.resolve());
       busy.resolve();

@@ -4,7 +4,7 @@ import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ModelRegistry } from "@earendil-works/pi-coding-agent";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { fixture, messageText, eventually } from "./fixtures.ts";
+import { fixture, deferred, messageText, eventually } from "./fixtures.ts";
 import { createChildWidget } from "../src/subagent-widget.ts";
 import { taskCard } from "../src/task-presentation.ts";
 import { DEFAULT_POLICY } from "../src/scheduling.ts";
@@ -18,22 +18,10 @@ for (const cancellation of ["stop", "deadline"] as const)
     `aborted active parent-dispatched tool drains before scheduler permit release (${cancellation})`,
     { timeout: 10000 },
     async (t) => {
-      let release!: () => void;
-      const gate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      let markEntered!: () => void;
-      const entered = new Promise<void>((resolve) => {
-        markEntered = resolve;
-      });
-      let markDraining!: () => void;
-      const draining = new Promise<void>((resolve) => {
-        markDraining = resolve;
-      });
-      let markCompleted!: () => void;
-      const completed = new Promise<void>((resolve) => {
-        markCompleted = resolve;
-      });
+      const { promise: gate, resolve: release } = deferred();
+      const { promise: entered, resolve: markEntered } = deferred();
+      const { promise: draining, resolve: markDraining } = deferred();
+      const { promise: completed, resolve: markCompleted } = deferred();
       const latest = new Map<string, ChildSnapshot>();
       const timeline: string[] = [];
       let hookOwner: ChildSnapshot | undefined;
@@ -171,10 +159,7 @@ test(
   "root writer admission progresses while a sibling forwarded write is in flight",
   { timeout: 10000 },
   async (t) => {
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: gate, resolve: release } = deferred();
     let entered = false;
     const f = await fixture(t, {
       extra: (pi) => {
@@ -229,10 +214,7 @@ test(
   { timeout: 10000 },
   async (t) => {
     const f = await fixture(t);
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: gate, resolve: release } = deferred();
     const original = ModelRegistry.prototype.getApiKeyAndHeaders;
     let entered = false;
     t.mock.method(

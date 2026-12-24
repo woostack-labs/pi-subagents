@@ -9,7 +9,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { resolveProfileCatalog, resolveProfile } from "../src/profiles.ts";
 import { writeFileSync } from "node:fs";
-import { fixture, messageText, eventually } from "./fixtures.ts";
+import { fixture, deferred, messageText, eventually } from "./fixtures.ts";
 
 const local = {
   description: "Independent local audit",
@@ -190,11 +190,8 @@ async function activeOwner(
   respond?: FauxResponseFactory,
   onRead?: (path: string) => void | Promise<void>,
 ) {
-  let release!: () => void,
-    entered = false;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  let entered = false;
+  const { promise: held, resolve: release } = deferred();
   const f = await fixture(t, {
     speed: 0,
     response: (context, ...args) => {
@@ -404,11 +401,8 @@ for (const boundary of ["tool", "next-model"] as const) {
 }
 
 test("current ancestor direct-edge revocation denies a registered local descendant before insertion", async (t) => {
-  let releaseMiddle!: () => void,
-    middleEntered = false;
-  const middleGate = new Promise<void>((resolve) => {
-    releaseMiddle = resolve;
-  });
+  let middleEntered = false;
+  const { promise: middleGate, resolve: releaseMiddle } = deferred();
   const config = {
     ...global,
     general: { tools: ["read"], spawn: ["scout", "release-audit"] },
