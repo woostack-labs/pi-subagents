@@ -4,21 +4,14 @@ import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ModelRegistry } from "@earendil-works/pi-coding-agent";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { fixture, eventually } from "./fixtures.ts";
+import { fixture, messageText, eventually } from "./fixtures.ts";
 import { createChildWidget } from "../src/subagent-widget.ts";
 import { taskCard } from "../src/task-presentation.ts";
 import { DEFAULT_POLICY } from "../src/scheduling.ts";
 import type { ChildSnapshot } from "../src/coordinator.ts";
 
-const text = (context: Parameters<import("@earendil-works/pi-ai").FauxResponseFactory>[0]) => {
-  const user = context.messages.filter((message) => message.role === "user").at(-1);
-  return typeof user?.content === "string"
-    ? user.content
-    : (user?.content
-        .filter((block) => block.type === "text")
-        .map((block) => block.text)
-        .join("") ?? "");
-};
+const text = (context: Parameters<import("@earendil-works/pi-ai").FauxResponseFactory>[0]) =>
+  messageText(context.messages.filter((message) => message.role === "user").at(-1));
 
 for (const cancellation of ["stop", "deadline"] as const)
   test(

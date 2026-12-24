@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { createFleetProvider } from "../examples/controlled-fleet.ts";
 import { createChildWidget } from "../src/subagent-widget.ts";
 import { taskCard, transcriptLines } from "../src/task-presentation.ts";
-import { fixture, eventually } from "./fixtures.ts";
+import { fixture, messageText, eventually } from "./fixtures.ts";
 
 test(
   "real SDK concurrent readers/writer/failure feed fleet, cards and full transcripts",
@@ -95,15 +95,7 @@ const keys = {
 };
 const assignmentText = (
   context: Parameters<import("@earendil-works/pi-ai").FauxResponseFactory>[0],
-) => {
-  const user = context.messages.find((message) => message.role === "user");
-  return typeof user?.content === "string"
-    ? user.content
-    : (user?.content
-        .filter((block) => block.type === "text")
-        .map((block) => block.text)
-        .join("") ?? "");
-};
+) => messageText(context.messages.find((message) => message.role === "user"));
 const palette = {
   fg: (_color: string, text: string) => text,
   style: (text: string) => text,

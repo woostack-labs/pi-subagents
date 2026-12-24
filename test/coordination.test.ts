@@ -8,31 +8,18 @@ import {
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
 import { ModelRegistry } from "@earendil-works/pi-coding-agent";
-import { fixture, eventually } from "./fixtures.ts";
+import { fixture, messageText, eventually } from "./fixtures.ts";
 import type { ChildRef, ChildSnapshot } from "../src/coordinator.ts";
 import { resolveProfile } from "../src/profiles.ts";
 import { DEFAULT_POLICY } from "../src/scheduling.ts";
 
-const text: (context: Parameters<FauxResponseFactory>[0]) => string = (context) => {
-  const message = context.messages.find((message) => message.role === "user");
-  return typeof message?.content === "string"
-    ? message.content
-    : (message?.content
-        .filter((block) => block.type === "text")
-        .map((block) => block.text)
-        .join("") ?? "");
-};
+const text: (context: Parameters<FauxResponseFactory>[0]) => string = (context) =>
+  messageText(context.messages.find((message) => message.role === "user"));
 const response: FauxResponseFactory = (context) => {
   const last = context.messages.at(-1);
   const users = context.messages.filter((message) => message.role === "user");
   const latest = users.at(-1);
-  const current =
-    typeof latest?.content === "string"
-      ? latest.content
-      : (latest?.content
-          .filter((block) => block.type === "text")
-          .map((block) => block.text)
-          .join("") ?? "");
+  const current = messageText(latest);
   if (current.startsWith("Delegation message "))
     return fauxAssistantMessage("recipient model saw " + current);
   if (last?.role === "toolResult")

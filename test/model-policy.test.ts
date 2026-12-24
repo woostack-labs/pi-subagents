@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fauxProvider, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { fixture } from "./fixtures.ts";
+import { fixture, messageText } from "./fixtures.ts";
 import { resolveProfile } from "../src/profiles.ts";
 
 const alternate = { provider: "alternate-controlled", id: "alternative", effort: "high" as const };
@@ -133,13 +133,7 @@ test("prewalk same SDK session switches once after completed write; direct reque
     speed: 0,
     response: (context) => {
       const user = context.messages.findLast((message) => message.role === "user");
-      const text =
-        typeof user?.content === "string"
-          ? user.content
-          : (user?.content
-              .filter((block) => block.type === "text")
-              .map((block) => block.text)
-              .join("") ?? "");
+      const text = messageText(user);
       if (text.startsWith("LAUNCH "))
         return context.messages.at(-1)?.role === "toolResult"
           ? fauxAssistantMessage("done")
@@ -209,13 +203,7 @@ test("live operator revocation before continuation denies the next direct dispat
     },
     response: (context) => {
       const user = context.messages.findLast((message) => message.role === "user");
-      const text =
-        typeof user?.content === "string"
-          ? user.content
-          : (user?.content
-              .filter((block) => block.type === "text")
-              .map((block) => block.text)
-              .join("") ?? "");
+      const text = messageText(user);
       if (context.messages.at(-1)?.role === "toolResult") return fauxAssistantMessage("done");
       if (text.startsWith("LAUNCH "))
         return fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
@@ -254,13 +242,7 @@ test("request-narrowed ancestor allowlist denies otherwise operator-granted desc
     response: (context) => {
       if (context.messages.at(-1)?.role === "toolResult") return fauxAssistantMessage("observed");
       const user = context.messages.findLast((message) => message.role === "user");
-      const text =
-        typeof user?.content === "string"
-          ? user.content
-          : (user?.content
-              .filter((block) => block.type === "text")
-              .map((block) => block.text)
-              .join("") ?? "");
+      const text = messageText(user);
       if (text.startsWith("LAUNCH "))
         return fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
           stopReason: "toolUse",
@@ -308,13 +290,7 @@ test("prewalk target survives fresh-generation renewal without rearming; missing
     response: (context) => {
       if (context.messages.at(-1)?.role === "toolResult") return fauxAssistantMessage("observed");
       const user = context.messages.findLast((message) => message.role === "user");
-      const text =
-        typeof user?.content === "string"
-          ? user.content
-          : (user?.content
-              .filter((block) => block.type === "text")
-              .map((block) => block.text)
-              .join("") ?? "");
+      const text = messageText(user);
       if (text.startsWith("LAUNCH "))
         return fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
           stopReason: "toolUse",
@@ -409,13 +385,7 @@ test("prewalk cancellation retains capacity through real permission drain and ne
     response: (context) => {
       if (context.messages.at(-1)?.role === "toolResult") return fauxAssistantMessage("done");
       const user = context.messages.findLast((message) => message.role === "user");
-      const text =
-        typeof user?.content === "string"
-          ? user.content
-          : (user?.content
-              .filter((block) => block.type === "text")
-              .map((block) => block.text)
-              .join("") ?? "");
+      const text = messageText(user);
       if (text.startsWith("LAUNCH "))
         return fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
           stopReason: "toolUse",
@@ -530,13 +500,7 @@ test("default descendant inherits its actual immediate parent's alternate model/
     if (context.messages.at(-1)?.role === "toolResult")
       return fauxAssistantMessage("nested finished");
     const user = context.messages.findLast((message) => message.role === "user");
-    const text =
-      typeof user?.content === "string"
-        ? user.content
-        : (user?.content
-            .filter((block) => block.type === "text")
-            .map((block) => block.text)
-            .join("") ?? "");
+    const text = messageText(user);
     return text === "alternate parent"
       ? fauxAssistantMessage(
           fauxToolCall("delegate_task", { profile: "general", assignment: "inherited leaf" }),
@@ -579,13 +543,7 @@ test("revoking prewalk while its write permission runs prevents handoff even if 
     response: (context) => {
       if (context.messages.at(-1)?.role === "toolResult") return fauxAssistantMessage("done");
       const user = context.messages.findLast((message) => message.role === "user");
-      const text =
-        typeof user?.content === "string"
-          ? user.content
-          : (user?.content
-              .filter((block) => block.type === "text")
-              .map((block) => block.text)
-              .join("") ?? "");
+      const text = messageText(user);
       return text.startsWith("LAUNCH ")
         ? fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
             stopReason: "toolUse",
@@ -620,13 +578,7 @@ test("explicit exact assignment suppresses inherited prewalk and remains pinned 
     response: (context) => {
       if (context.messages.at(-1)?.role === "toolResult") return fauxAssistantMessage("observed");
       const user = context.messages.findLast((message) => message.role === "user");
-      const text =
-        typeof user?.content === "string"
-          ? user.content
-          : (user?.content
-              .filter((block) => block.type === "text")
-              .map((block) => block.text)
-              .join("") ?? "");
+      const text = messageText(user);
       if (text.startsWith("LAUNCH "))
         return fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
           stopReason: "toolUse",

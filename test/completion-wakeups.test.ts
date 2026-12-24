@@ -7,7 +7,7 @@ import {
   fauxToolCall,
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
-import { fixture, eventually } from "./fixtures.ts";
+import { fixture, messageText, eventually } from "./fixtures.ts";
 import type { ChildSnapshot } from "../src/coordinator.ts";
 
 const gate = () => {
@@ -18,14 +18,7 @@ const gate = () => {
   return { promise, resolve };
 };
 const userText = (message: Parameters<FauxResponseFactory>[0]["messages"][number] | undefined) =>
-  message?.role === "user"
-    ? typeof message.content === "string"
-      ? message.content
-      : message.content
-          .filter((b) => b.type === "text")
-          .map((b) => b.text)
-          .join("")
-    : "";
+  message?.role === "user" ? messageText(message) : "";
 
 for (const action of ["followup", "revive", "resume"] as const) {
   test(`direct ${action} wakes idle parent with the drained returned generation`, async (t) => {

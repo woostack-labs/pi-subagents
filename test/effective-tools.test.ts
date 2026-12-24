@@ -7,20 +7,13 @@ import {
   fauxToolCall,
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
-import { fixture, eventually } from "./fixtures.ts";
+import { fixture, messageText, eventually } from "./fixtures.ts";
 import { Type } from "typebox";
 import { resolveProfile } from "../src/profiles.ts";
 import type { StartTask, ChildSnapshot } from "../src/coordinator.ts";
 
-const userText = (context: Parameters<FauxResponseFactory>[0]) => {
-  const user = context.messages.findLast((message) => message.role === "user");
-  return typeof user?.content === "string"
-    ? user.content
-    : (user?.content
-        .filter((block) => block.type === "text")
-        .map((block) => block.text)
-        .join("") ?? "");
-};
+const userText = (context: Parameters<FauxResponseFactory>[0]) =>
+  messageText(context.messages.findLast((message) => message.role === "user"));
 function taskResult(f: Awaited<ReturnType<typeof fixture>>) {
   const result = f.session.messages.findLast(
     (message) => message.role === "toolResult" && message.toolName === "delegate_task",

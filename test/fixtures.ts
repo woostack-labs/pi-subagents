@@ -17,6 +17,7 @@ import {
   fauxToolCall,
   InMemoryCredentialStore,
   type FauxResponseFactory,
+  type Message,
 } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
 import type { TestContext } from "node:test";
@@ -52,13 +53,7 @@ export async function fixture(
     const last = context.messages.at(-1);
     if (last?.role === "toolResult") return fauxAssistantMessage("Parent acknowledged");
     const user = context.messages.filter((message) => message.role === "user").at(-1);
-    const text =
-      typeof user?.content === "string"
-        ? user.content
-        : (user?.content
-            .filter((block) => block.type === "text")
-            .map((block) => block.text)
-            .join("") ?? "");
+    const text = messageText(user);
     if (text.startsWith("LAUNCH "))
       return fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
         stopReason: "toolUse",
@@ -224,4 +219,12 @@ export async function eventually(predicate: () => boolean, timeout = 5000): Prom
     if (Date.now() > end) throw new Error("Expected state did not arrive");
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
+}
+export function messageText(message: Message | undefined): string {
+  const content = message?.content ?? "";
+  if (typeof content === "string") return content;
+  return content
+    .filter((block) => block.type === "text")
+    .map((block) => block.text)
+    .join("");
 }

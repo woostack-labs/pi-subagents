@@ -29,7 +29,7 @@ import {
   visibleWidth,
   type Component,
 } from "@earendil-works/pi-tui";
-import { eventually } from "./fixtures.ts";
+import { messageText, eventually } from "./fixtures.ts";
 import extension from "../src/pi-extended-subagents.ts";
 import { createHub } from "../src/hub.ts";
 import { DelegationCoordinator, type RegistryEvent } from "../src/coordinator.ts";
@@ -109,13 +109,7 @@ test(
     const respond: FauxResponseFactory = (context) => {
       model.appendResponses([respond]);
       const user = context.messages.find((message) => message.role === "user");
-      const text =
-        typeof user?.content === "string"
-          ? user.content
-          : (user?.content
-              .filter((block) => block.type === "text")
-              .map((block) => block.text)
-              .join("") ?? "");
+      const text = messageText(user);
       if (text === "launch")
         return !(
           context.messages.at(-1)?.role === "user" &&

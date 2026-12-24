@@ -9,17 +9,10 @@ import {
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
 import { ModelRegistry, SessionManager } from "@earendil-works/pi-coding-agent";
-import { fixture, eventually } from "./fixtures.ts";
+import { fixture, messageText, eventually } from "./fixtures.ts";
 
-const latestUser = (context: Parameters<FauxResponseFactory>[0]) => {
-  const user = context.messages.filter((message) => message.role === "user").at(-1);
-  return typeof user?.content === "string"
-    ? user.content
-    : (user?.content
-        .filter((block) => block.type === "text")
-        .map((block) => block.text)
-        .join("") ?? "");
-};
+const latestUser = (context: Parameters<FauxResponseFactory>[0]) =>
+  messageText(context.messages.filter((message) => message.role === "user").at(-1));
 
 test("completed restoration preserves exact SDK entry context, transcript, evidence and per-window budgets", async (t) => {
   const contexts: Parameters<FauxResponseFactory>[0][] = [];

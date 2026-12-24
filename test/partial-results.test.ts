@@ -9,7 +9,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { CustomMessageComponent, initTheme } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
-import { fixture, eventually } from "./fixtures.ts";
+import { fixture, messageText, eventually } from "./fixtures.ts";
 import { DEFAULT_POLICY } from "../src/scheduling.ts";
 import { taskCard, taskDetails } from "../src/task-presentation.ts";
 
@@ -17,12 +17,7 @@ type Context = Parameters<FauxResponseFactory>[0];
 const userText = (context: Context, first = false) => {
   const users = context.messages.filter((message) => message.role === "user");
   const user = first ? users[0] : users.at(-1);
-  return typeof user?.content === "string"
-    ? user.content
-    : (user?.content
-        .filter((block) => block.type === "text")
-        .map((block) => block.text)
-        .join("") ?? "");
+  return messageText(user);
 };
 const guidance = (context: Context) =>
   context.messages

@@ -3,20 +3,13 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { fixture, eventually } from "./fixtures.ts";
+import { fixture, messageText, eventually } from "./fixtures.ts";
 import { Type } from "typebox";
 import { ModelRegistry } from "@earendil-works/pi-coding-agent";
 import { DEFAULT_POLICY } from "../src/scheduling.ts";
 
-const userText = (context: Parameters<import("@earendil-works/pi-ai").FauxResponseFactory>[0]) => {
-  const user = context.messages.filter((message) => message.role === "user").at(-1);
-  return typeof user?.content === "string"
-    ? user.content
-    : (user?.content
-        .filter((block) => block.type === "text")
-        .map((block) => block.text)
-        .join("") ?? "");
-};
+const userText = (context: Parameters<import("@earendil-works/pi-ai").FauxResponseFactory>[0]) =>
+  messageText(context.messages.filter((message) => message.role === "user").at(-1));
 
 test(
   "deadline windows preserve the actual SDK context and cumulative counters; duplicate resumes refuse",

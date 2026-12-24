@@ -4,7 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { resolveProfileCatalog, resolveProfile, intersectProfileGrants } from "../src/profiles.ts";
 import { allowsModel } from "../src/model-policy.ts";
-import { fixture } from "./fixtures.ts";
+import { fixture, messageText } from "./fixtures.ts";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 
 const custom = {
@@ -151,15 +151,7 @@ test("both native tools discover fresh custom roles and reject a later unknown b
     tools: "default",
     response: (context) => {
       const last = context.messages.at(-1);
-      const text =
-        last?.role === "user"
-          ? typeof last.content === "string"
-            ? last.content
-            : last.content
-                .filter((b) => b.type === "text")
-                .map((b) => b.text)
-                .join("")
-          : "";
+      const text = last?.role === "user" ? messageText(last) : "";
       if (text.startsWith("CALL ")) {
         const { tool, args } = JSON.parse(text.slice(5));
         return fauxAssistantMessage(fauxToolCall(tool, args), { stopReason: "toolUse" });

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { fixture, eventually } from "./fixtures.ts";
+import { fixture, messageText, eventually } from "./fixtures.ts";
 import { readTaskInput } from "../src/task-input.ts";
 import { resolveProfile } from "../src/profiles.ts";
 
@@ -16,14 +16,8 @@ for (const revoked of ["read", "spawn", "both", "malformed", "control"] as const
       response(context) {
         const last = context.messages.at(-1);
         const user = context.messages.filter((m) => m.role === "user").at(-1);
-        const text =
-          typeof user?.content === "string"
-            ? user.content
-            : user?.content
-                .filter((b) => b.type === "text")
-                .map((b) => b.text)
-                .join("");
-        if (text?.startsWith("LAUNCH ") && last?.role !== "toolResult")
+        const text = messageText(user);
+        if (text.startsWith("LAUNCH ") && last?.role !== "toolResult")
           return fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
             stopReason: "toolUse",
           });
@@ -94,13 +88,7 @@ async function heldFixture(t: Parameters<typeof fixture>[0]) {
     response(context) {
       if (context.messages.at(-1)?.role === "toolResult") return fauxAssistantMessage("done");
       const user = context.messages.findLast((m) => m.role === "user");
-      const text =
-        typeof user?.content === "string"
-          ? user.content
-          : user?.content
-              .filter((b) => b.type === "text")
-              .map((b) => b.text)
-              .join("");
+      const text = messageText(user);
       return text === "held"
         ? fauxAssistantMessage(fauxToolCall("read", { path: "held.txt" }), {
             stopReason: "toolUse",
@@ -166,14 +154,8 @@ test("nested general taskFile preflight filters unavailable configured leaf tool
     response(context) {
       if (context.messages.at(-1)?.role === "toolResult") return fauxAssistantMessage("done");
       const user = context.messages.findLast((message) => message.role === "user");
-      const text =
-        typeof user?.content === "string"
-          ? user.content
-          : user?.content
-              .filter((b) => b.type === "text")
-              .map((b) => b.text)
-              .join("");
-      const task = text?.startsWith("LAUNCH ")
+      const text = messageText(user);
+      const task = text.startsWith("LAUNCH ")
         ? JSON.parse(text.slice(7))
         : text === "probe"
           ? { profile: "general", taskFile: "task.txt" }

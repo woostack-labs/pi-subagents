@@ -7,7 +7,7 @@ import {
   fauxToolCall,
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
-import { fixture, eventually } from "./fixtures.ts";
+import { fixture, messageText, eventually } from "./fixtures.ts";
 import type { ChildSnapshot } from "../src/coordinator.ts";
 import { saveOutcomeArtifact } from "../src/outcomes.ts";
 
@@ -23,15 +23,8 @@ const task = (assignment: string, extra: object = {}) => ({
   resultSchema: schema,
   ...extra,
 });
-const textOf = (context: Parameters<FauxResponseFactory>[0]) => {
-  const user = context.messages.find((message) => message.role === "user");
-  return typeof user?.content === "string"
-    ? user.content
-    : (user?.content
-        .filter((block) => block.type === "text")
-        .map((block) => block.text)
-        .join("") ?? "");
-};
+const textOf = (context: Parameters<FauxResponseFactory>[0]) =>
+  messageText(context.messages.find((message) => message.role === "user"));
 function response(child: FauxResponseFactory): FauxResponseFactory {
   return (context, options, state, selected) => {
     const text = textOf(context);
