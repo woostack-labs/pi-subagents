@@ -7,7 +7,7 @@ import {
   fauxToolCall,
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
-import { fixture, configure, deferred, messageText, eventually } from "./fixtures.ts";
+import { fixture, configure, deferred, launchReply, messageText, eventually } from "./fixtures.ts";
 import type { ChildSnapshot } from "../src/coordinator.ts";
 import { saveOutcomeArtifact } from "../src/outcomes.ts";
 
@@ -31,9 +31,7 @@ function response(child: FauxResponseFactory): FauxResponseFactory {
     if (text.startsWith("LAUNCH "))
       return context.messages.at(-1) !== context.messages.find((message) => message.role === "user")
         ? fauxAssistantMessage("parent done")
-        : fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
-            stopReason: "toolUse",
-          });
+        : launchReply(text);
     return child(context, options, state, selected);
   };
 }

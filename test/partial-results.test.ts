@@ -9,7 +9,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { CustomMessageComponent, initTheme } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
-import { fixture, messageText, eventually } from "./fixtures.ts";
+import { fixture, launchReply, messageText, eventually } from "./fixtures.ts";
 import { DEFAULT_POLICY } from "../src/scheduling.ts";
 import { taskCard, taskDetails } from "../src/task-presentation.ts";
 
@@ -29,9 +29,7 @@ const parentTurn = (context: Context) => {
   if (!userText(context, true).startsWith("LAUNCH ")) return undefined;
   const text = userText(context);
   return text.startsWith("LAUNCH ") && context.messages.at(-1)?.role !== "toolResult"
-    ? fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
-        stopReason: "toolUse",
-      })
+    ? launchReply(text)
     : fauxAssistantMessage("acknowledged");
 };
 const hostile = "partial \x1b[31mfindings\u202e so far";

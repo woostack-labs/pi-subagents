@@ -11,17 +11,14 @@ import {
   type FauxResponseFactory,
   type JsonObject,
 } from "@earendil-works/pi-ai";
-import { fixture, configure, deferred, messageText, eventually } from "./fixtures.ts";
+import { fixture, configure, deferred, launchReply, messageText, eventually } from "./fixtures.ts";
 
 const response: FauxResponseFactory = (context) => {
   if (context.messages.findLast((message) => message.role !== "system")?.role === "toolResult")
     return fauxAssistantMessage("done");
   const user = context.messages.findLast((message) => message.role === "user");
   const text = messageText(user);
-  if (text.startsWith("LAUNCH "))
-    return fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
-      stopReason: "toolUse",
-    });
+  if (text.startsWith("LAUNCH ")) return launchReply(text);
   if (text.startsWith("NEST "))
     return fauxAssistantMessage(
       fauxToolCall("delegate_task", { profile: "review", assignment: text.slice(5) }),

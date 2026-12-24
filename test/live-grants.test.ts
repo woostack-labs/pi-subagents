@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { fixture, configure, deferred, messageText, eventually } from "./fixtures.ts";
+import { fixture, configure, deferred, launchReply, messageText, eventually } from "./fixtures.ts";
 import { readTaskInput } from "../src/task-input.ts";
 import { resolveProfile } from "../src/profiles.ts";
 
@@ -17,10 +17,7 @@ for (const revoked of ["read", "spawn", "both", "malformed", "control"] as const
         const last = context.messages.at(-1);
         const user = context.messages.filter((m) => m.role === "user").at(-1);
         const text = messageText(user);
-        if (text.startsWith("LAUNCH ") && last?.role !== "toolResult")
-          return fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
-            stopReason: "toolUse",
-          });
+        if (text.startsWith("LAUNCH ") && last?.role !== "toolResult") return launchReply(text);
         if (text === "probe") {
           if (last?.role !== "toolResult")
             return fauxAssistantMessage(fauxToolCall("read", { path: "public.txt" }), {

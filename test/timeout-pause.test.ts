@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { fixture, configure, deferred, messageText, eventually } from "./fixtures.ts";
+import { fixture, configure, deferred, launchReply, messageText, eventually } from "./fixtures.ts";
 import { Type } from "typebox";
 import { ModelRegistry } from "@earendil-works/pi-coding-agent";
 import { DEFAULT_POLICY } from "../src/scheduling.ts";
@@ -41,9 +41,7 @@ test(
         if (text.startsWith("LAUNCH "))
           return context.messages.at(-1)?.role === "toolResult"
             ? fauxAssistantMessage("launched")
-            : fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
-                stopReason: "toolUse",
-              });
+            : launchReply(text);
         requests.push(structuredClone(context));
         if (text === "finish") return fauxAssistantMessage("completed with history");
         return fauxAssistantMessage(

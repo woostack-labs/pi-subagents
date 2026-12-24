@@ -4,7 +4,7 @@ import { writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ModelRegistry } from "@earendil-works/pi-coding-agent";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { fixture, configure, deferred, messageText, eventually } from "./fixtures.ts";
+import { fixture, configure, deferred, launchReply, messageText, eventually } from "./fixtures.ts";
 import { createChildWidget } from "../src/subagent-widget.ts";
 import { taskCard } from "../src/task-presentation.ts";
 import { DEFAULT_POLICY } from "../src/scheduling.ts";
@@ -337,11 +337,7 @@ test(
         if (JSON.stringify(first).includes("LAUNCH ") && !assignment.startsWith("LAUNCH "))
           return fauxAssistantMessage("completion acknowledged");
         if (context.messages.at(-1)?.role === "toolResult") return fauxAssistantMessage("done");
-        if (assignment.startsWith("LAUNCH "))
-          return fauxAssistantMessage(
-            fauxToolCall("delegate_task", JSON.parse(assignment.slice(7))),
-            { stopReason: "toolUse" },
-          );
+        if (assignment.startsWith("LAUNCH ")) return launchReply(assignment);
         if (assignment === "grandchild")
           return fauxAssistantMessage(fauxToolCall("read", { path: "input.txt" }), {
             stopReason: "toolUse",

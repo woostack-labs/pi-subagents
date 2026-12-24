@@ -54,10 +54,7 @@ export async function fixture(
     if (last?.role === "toolResult") return fauxAssistantMessage("Parent acknowledged");
     const user = context.messages.filter((message) => message.role === "user").at(-1);
     const text = messageText(user);
-    if (text.startsWith("LAUNCH "))
-      return fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
-        stopReason: "toolUse",
-      });
+    if (text.startsWith("LAUNCH ")) return launchReply(text);
     return fauxAssistantMessage(`Controlled response: ${text}`);
   };
   model.setResponses([respond]);
@@ -239,4 +236,10 @@ export function deferred() {
 export async function configure(root: string, config: unknown) {
   await mkdir(join(root, "operator"), { recursive: true });
   await writeFile(join(root, "operator", "delegation.json"), JSON.stringify(config));
+}
+/** Answers a prompt of "LAUNCH " plus JSON with the delegate_task call it spells out. */
+export function launchReply(text: string) {
+  return fauxAssistantMessage(fauxToolCall("delegate_task", JSON.parse(text.slice(7))), {
+    stopReason: "toolUse",
+  });
 }
